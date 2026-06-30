@@ -1,0 +1,1151 @@
+<!DOCTYPE html>
+<html lang="id" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>AccessGuard — Smart Door IoT Dashboard</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.3/dist/chart.umd.min.js"></script>
+  <script src="https://unpkg.com/lucide@latest/dist/umd/lucide.js"></script>
+  <!-- paho-mqtt dihapus: dashboard ini fetch via REST API ke Backend Go, bukan MQTT langsung -->
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: { extend: { fontFamily: { mono: ['JetBrains Mono','Fira Code','monospace'] } } }
+    };
+  </script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600;700&family=Inter:wght@300;400;500;600;700;800&display=swap" rel="stylesheet" />
+  <style>
+    *,*::before,*::after{box-sizing:border-box}
+    html{scroll-behavior:smooth}
+    body{font-family:'Inter',sans-serif;background:#050812;color:#e2e8f0;min-height:100vh;overflow-x:hidden}
+    ::-webkit-scrollbar{width:6px;height:6px}
+    ::-webkit-scrollbar-track{background:#0a0f1e}
+    ::-webkit-scrollbar-thumb{background:#1c2640;border-radius:3px}
+    ::-webkit-scrollbar-thumb:hover{background:#3b82f6}
+
+    /* FIX-15: keyframes defined here, not relying on Tailwind CDN injection */
+    @keyframes slideUp{from{opacity:0;transform:translateY(18px)}to{opacity:1;transform:translateY(0)}}
+    @keyframes fadeIn{from{opacity:0}to{opacity:1}}
+    /* FIX-15: scaleY animation — no perspective parent required */
+    @keyframes valueFlip{0%{transform:scaleY(0);opacity:0}65%{transform:scaleY(1.06);opacity:1}100%{transform:scaleY(1);opacity:1}}
+    @keyframes statusPulse{0%,100%{box-shadow:0 0 0 3px rgba(52,211,153,.2)}50%{box-shadow:0 0 0 7px rgba(52,211,153,.04)}}
+    @keyframes rowIn{from{background:rgba(59,130,246,.14)}to{background:transparent}}
+
+    .glass{background:rgba(15,22,41,.72);backdrop-filter:blur(16px) saturate(180%);-webkit-backdrop-filter:blur(16px) saturate(180%);border:1px solid rgba(59,130,246,.1)}
+    .glass-card{background:rgba(15,22,41,.85);backdrop-filter:blur(20px);-webkit-backdrop-filter:blur(20px);border:1px solid rgba(59,130,246,.12);transition:border-color .3s,transform .2s,box-shadow .3s}
+    .glass-card:hover{border-color:rgba(59,130,246,.28);transform:translateY(-2px);box-shadow:0 12px 40px rgba(0,0,0,.4),0 0 20px rgba(59,130,246,.07)}
+    .glass-input{background:rgba(10,15,30,.8);border:1px solid rgba(59,130,246,.2);color:#e2e8f0;transition:border-color .25s,box-shadow .25s}
+    .glass-input:focus{outline:none;border-color:rgba(59,130,246,.6);box-shadow:0 0 0 3px rgba(59,130,246,.1)}
+    .glass-input::placeholder{color:rgba(148,163,184,.45)}
+
+    .bg-mesh{position:fixed;inset:0;z-index:-1;pointer-events:none}
+    .bg-mesh::before{content:'';position:absolute;inset:0;background:radial-gradient(ellipse 80% 60% at 20% 10%,rgba(59,130,246,.07) 0%,transparent 60%),radial-gradient(ellipse 60% 50% at 80% 80%,rgba(139,92,246,.05) 0%,transparent 60%)}
+    .grid-lines{position:fixed;inset:0;z-index:-1;pointer-events:none;background-image:linear-gradient(rgba(59,130,246,.04) 1px,transparent 1px),linear-gradient(90deg,rgba(59,130,246,.04) 1px,transparent 1px);background-size:40px 40px}
+
+    .status-dot{width:8px;height:8px;border-radius:50%;display:inline-block;flex-shrink:0;transition:background .3s,box-shadow .3s}
+    .status-dot.online{background:#34d399;box-shadow:0 0 0 3px rgba(52,211,153,.2);animation:statusPulse 2.2s ease-in-out infinite}
+    .status-dot.offline{background:#fb7185;box-shadow:0 0 0 3px rgba(251,113,133,.18);animation:none}
+
+    /* FIX-15: uses scaleY, no perspective needed */
+    .value-update{animation:valueFlip .38s cubic-bezier(.34,1.56,.64,1) forwards;transform-origin:top center;display:inline-block}
+
+    .badge{display:inline-flex;align-items:center;gap:4px;padding:3px 10px;border-radius:9999px;font-size:11px;font-weight:600;letter-spacing:.05em;text-transform:uppercase;white-space:nowrap}
+    .badge-green{background:rgba(52,211,153,.15);color:#34d399;border:1px solid rgba(52,211,153,.3)}
+    .badge-red{background:rgba(251,113,133,.15);color:#fb7185;border:1px solid rgba(251,113,133,.3)}
+    .badge-amber{background:rgba(251,191,36,.15);color:#fbbf24;border:1px solid rgba(251,191,36,.3)}
+    .badge-violet{background:rgba(167,139,250,.15);color:#a78bfa;border:1px solid rgba(167,139,250,.3)}
+
+    .data-table{width:100%;border-collapse:collapse}
+    .data-table th{padding:12px 16px;text-align:left;font-size:11px;font-weight:600;text-transform:uppercase;letter-spacing:.07em;color:rgba(148,163,184,.8);border-bottom:1px solid rgba(59,130,246,.1);white-space:nowrap}
+    .data-table td{padding:11px 16px;font-size:13px;border-bottom:1px solid rgba(59,130,246,.06);transition:background .2s;vertical-align:middle}
+    .data-table tbody tr:hover td{background:rgba(59,130,246,.05)}
+    .data-table tbody tr:last-child td{border-bottom:none}
+    .row-new td{animation:rowIn 2.5s ease forwards}
+
+    .btn{display:inline-flex;align-items:center;gap:6px;padding:8px 16px;border-radius:8px;font-size:13px;font-weight:600;cursor:pointer;transition:all .2s;border:1px solid transparent;line-height:1.4;white-space:nowrap;user-select:none}
+    .btn-primary{background:linear-gradient(135deg,#3b82f6,#6366f1);color:#fff;box-shadow:0 4px 15px rgba(59,130,246,.3)}
+    .btn-primary:hover:not(:disabled){transform:translateY(-1px);box-shadow:0 6px 20px rgba(59,130,246,.4)}
+    .btn-danger{background:rgba(251,113,133,.12);color:#fb7185;border-color:rgba(251,113,133,.3)}
+    .btn-danger:hover:not(:disabled){background:rgba(251,113,133,.22)}
+    .btn-success{background:rgba(52,211,153,.12);color:#34d399;border-color:rgba(52,211,153,.3)}
+    .btn-success:hover:not(:disabled){background:rgba(52,211,153,.22)}
+    .btn-ghost{background:rgba(255,255,255,.05);color:#94a3b8;border-color:rgba(255,255,255,.1)}
+    .btn-ghost:hover:not(:disabled){background:rgba(255,255,255,.1);color:#e2e8f0}
+    .btn-amber{background:rgba(251,191,36,.12);color:#fbbf24;border-color:rgba(251,191,36,.3)}
+    .btn-amber:hover:not(:disabled){background:rgba(251,191,36,.22)}
+    .btn:disabled{opacity:.45;cursor:not-allowed}
+
+    /* FIX-13: overflow hidden only when collapsed; visible when shown */
+    .collapse-section{transition:max-height .52s cubic-bezier(.4,0,.2,1),opacity .4s ease}
+    .section-hidden{max-height:0!important;opacity:0;pointer-events:none;overflow:hidden}
+    .section-visible{opacity:1;overflow:visible}
+
+    .modal-overlay{position:fixed;inset:0;z-index:9999;background:rgba(0,0,0,.72);backdrop-filter:blur(5px);display:flex;align-items:center;justify-content:center;opacity:0;pointer-events:none;transition:opacity .25s}
+    .modal-overlay.open{opacity:1;pointer-events:all}
+    .modal-box{background:#0f1629;border:1px solid rgba(59,130,246,.2);border-radius:16px;padding:32px;max-width:430px;width:90%;transform:scale(.93);transition:transform .25s cubic-bezier(.34,1.56,.64,1);box-shadow:0 25px 60px rgba(0,0,0,.55)}
+    .modal-overlay.open .modal-box{transform:scale(1)}
+
+    .door-locked{box-shadow:0 0 30px rgba(251,113,133,.14);border-color:rgba(251,113,133,.22)!important}
+    .door-unlocked{box-shadow:0 0 30px rgba(52,211,153,.14);border-color:rgba(52,211,153,.22)!important}
+
+    .header-bg{background:linear-gradient(135deg,rgba(59,130,246,.08) 0%,rgba(99,102,241,.05) 50%,rgba(139,92,246,.07) 100%)}
+
+    #toast-container{position:fixed;bottom:20px;right:20px;z-index:10000;display:flex;flex-direction:column;gap:8px;pointer-events:none}
+    .toast{padding:13px 18px;border-radius:12px;font-size:13px;font-weight:500;display:flex;align-items:center;gap:9px;max-width:330px;min-width:220px;box-shadow:0 8px 32px rgba(0,0,0,.45);animation:slideUp .3s ease forwards;backdrop-filter:blur(12px);pointer-events:all}
+    .toast-success{background:rgba(52,211,153,.15);border:1px solid rgba(52,211,153,.3);color:#34d399}
+    .toast-error{background:rgba(251,113,133,.15);border:1px solid rgba(251,113,133,.3);color:#fb7185}
+    .toast-info{background:rgba(96,165,250,.15);border:1px solid rgba(96,165,250,.3);color:#60a5fa}
+
+    .chart-wrap{position:relative}
+    canvas{max-width:100%!important;display:block}
+
+    .demo-active{background:rgba(251,191,36,.18)!important;color:#fbbf24!important;border-color:rgba(251,191,36,.45)!important;box-shadow:0 0 12px rgba(251,191,36,.2)}
+
+    @media(max-width:640px){
+      .data-table th:nth-child(2),.data-table td:nth-child(2){display:none}
+      #clock-date{display:none}
+      .pill-label{display:none}
+    }
+    .font-mono{font-family:'JetBrains Mono',monospace!important}
+  </style>
+</head>
+<body>
+
+<div class="bg-mesh"></div>
+<div class="grid-lines"></div>
+<div id="toast-container" aria-live="polite"></div>
+
+<!-- MODAL -->
+<div id="confirm-modal" class="modal-overlay" role="dialog" aria-modal="true">
+  <div class="modal-box">
+    <div class="flex items-center gap-3 mb-4">
+      <div class="w-10 h-10 rounded-full bg-rose-500/20 flex items-center justify-center flex-shrink-0">
+        <i data-lucide="alert-triangle" class="w-5 h-5 text-rose-400"></i>
+      </div>
+      <div>
+        <h3 class="text-white font-semibold text-base">Hapus Semua Data</h3>
+        <p class="text-slate-400 text-xs mt-0.5">Tindakan ini tidak dapat dibatalkan</p>
+      </div>
+    </div>
+    <p class="text-slate-300 text-sm mb-6 leading-relaxed">
+      Seluruh histori akses akan dihapus permanen dari IndexedDB browser ini.
+      Lakukan export CSV terlebih dahulu jika dibutuhkan sebagai backup.
+    </p>
+    <div class="flex gap-3 justify-end">
+      <button onclick="closeModal()" class="btn btn-ghost">Batal</button>
+      <button onclick="confirmDeleteAll()" class="btn btn-danger">
+        <i data-lucide="trash-2" class="w-4 h-4"></i> Hapus Semua
+      </button>
+    </div>
+  </div>
+</div>
+
+<div class="min-h-screen">
+
+  <!-- HEADER -->
+  <header class="header-bg glass sticky top-0 z-50">
+    <div class="max-w-screen-2xl mx-auto px-4 sm:px-6 lg:px-8 py-3 lg:py-4">
+      <div class="flex items-center justify-between gap-3">
+        <!-- Brand -->
+        <div class="flex items-center gap-3 flex-shrink-0">
+          <div class="w-9 h-9 sm:w-10 sm:h-10 rounded-xl bg-gradient-to-br from-blue-500 to-violet-600 flex items-center justify-center shadow-lg shadow-blue-500/25 flex-shrink-0">
+            <i data-lucide="shield-check" class="w-4 h-4 sm:w-5 sm:h-5 text-white"></i>
+          </div>
+          <div>
+            <h1 class="text-white font-bold text-lg sm:text-xl leading-none tracking-tight">AccessGuard</h1>
+            <p class="text-slate-400 text-[10px] sm:text-xs mt-0.5 font-mono tracking-widest uppercase hidden sm:block">Smart Door IoT Monitoring System — via Backend API</p>
+          </div>
+        </div>
+        <!-- Indicators + Clock -->
+        <div class="flex items-center gap-2 sm:gap-3 flex-shrink-0">
+          <div class="glass rounded-full px-2.5 sm:px-4 py-1.5 sm:py-2 flex items-center gap-1.5 sm:gap-2">
+            <span id="mqtt-dot" class="status-dot offline"></span>
+            <span class="text-[10px] sm:text-xs font-semibold font-mono uppercase tracking-wider">
+              Backend <span id="mqtt-status-text" class="text-rose-400 pill-label">Offline</span>
+            </span>
+          </div>
+          <div class="glass rounded-full px-2.5 sm:px-4 py-1.5 sm:py-2 flex items-center gap-1.5 sm:gap-2">
+            <span id="esp32-dot" class="status-dot offline"></span>
+            <span class="text-[10px] sm:text-xs font-semibold font-mono uppercase tracking-wider">
+              ESP32 <span id="esp32-status-text" class="text-rose-400 pill-label">Offline</span>
+            </span>
+          </div>
+          <div class="glass rounded-xl px-3 sm:px-4 py-1.5 sm:py-2 text-center flex-shrink-0">
+            <div id="clock-time" class="text-white font-mono font-bold text-sm sm:text-base leading-none"></div>
+            <div id="clock-date" class="text-slate-400 text-[10px] sm:text-xs mt-0.5"></div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <!-- MAIN - flex+gap avoids space-y ghost margins (FIX-17) -->
+  <main class="max-w-screen-2xl mx-auto px-4 sm:px-6 lg:px-8 py-8 flex flex-col gap-8">
+
+    <!-- MQTT FORM -->
+    <section id="mqtt-form-section" class="collapse-section section-visible" style="max-height:1000px;">
+      <div class="glass-card rounded-2xl p-6 lg:p-8">
+        <div class="flex items-center gap-3 mb-6">
+          <div class="w-8 h-8 rounded-lg bg-blue-500/20 flex items-center justify-center flex-shrink-0">
+            <i data-lucide="wifi" class="w-4 h-4 text-blue-400"></i>
+          </div>
+          <div>
+            <h2 class="text-white font-semibold text-base">Koneksi Backend API</h2>
+            <p class="text-slate-400 text-xs mt-0.5">Dashboard mengambil data dari Backend Go (Railway) via REST API — bukan MQTT langsung</p>
+          </div>
+        </div>
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+          <div class="md:col-span-2">
+            <label class="block text-xs font-semibold text-slate-400 uppercase tracking-wider mb-2">Backend URL</label>
+            <input id="api-base-url" type="text" value="https://smart-door-backend-production.up.railway.app" class="glass-input w-full rounded-xl px-4 py-3 text-sm font-mono" placeholder="https://nama-app-kamu.up.railway.app" />
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-400 uppercase tracking-wider mb-2">Polling Interval (detik)</label>
+            <input id="api-poll-interval" type="number" value="3" min="1" max="60" class="glass-input w-full rounded-xl px-4 py-3 text-sm font-mono" />
+          </div>
+        </div>
+        <!-- Info -->
+        <div class="mt-4 p-3 rounded-xl border border-amber-500/20 bg-amber-500/5 flex items-start gap-2">
+          <i data-lucide="info" class="w-4 h-4 text-amber-400 flex-shrink-0 mt-0.5"></i>
+          <p class="text-xs text-amber-300/75 leading-relaxed">
+            Dashboard akan polling endpoint <span class="font-mono font-semibold text-amber-300">/api/access</span>,
+            <span class="font-mono font-semibold text-amber-300">/api/door/status</span>, dan
+            <span class="font-mono font-semibold text-amber-300">/api/device/status</span> secara berkala.
+            Pastikan Backend Go sudah online dan CORS mengizinkan akses dari domain ini.
+          </p>
+        </div>
+        <div class="flex flex-wrap gap-3 mt-6">
+          <button id="btn-connect" onclick="apiConnect()" class="btn btn-primary">
+            <i data-lucide="plug" class="w-4 h-4"></i> Mulai Monitoring
+          </button>
+          <button id="btn-disconnect" onclick="apiDisconnect()" class="btn btn-danger" disabled>
+            <i data-lucide="plug-2" class="w-4 h-4"></i> Stop Monitoring
+          </button>
+          <button id="btn-door-open" onclick="sendDoorCommand('open')" class="btn btn-success" disabled>
+            <i data-lucide="lock-open" class="w-4 h-4"></i> Buka Pintu
+          </button>
+          <button id="btn-door-close" onclick="sendDoorCommand('close')" class="btn btn-danger" disabled>
+            <i data-lucide="lock" class="w-4 h-4"></i> Tutup Pintu
+          </button>
+          <button id="btn-demo" onclick="toggleDemoMode()" class="btn btn-ghost ml-auto"
+            title="Simulasikan data RFID untuk keperluan presentasi tanpa hardware">
+            <i data-lucide="test-tube" class="w-4 h-4"></i>
+            <span class="hidden sm:inline">Demo Mode</span>
+          </button>
+        </div>
+      </div>
+    </section>
+
+    <!-- DASHBOARD — FIX-13: section-visible sets overflow:visible so card shadows are not clipped -->
+    <section id="dashboard-section" class="collapse-section section-hidden" style="max-height:0;">
+      <div class="flex flex-col gap-6">
+
+        <!-- STAT CARDS -->
+        <div class="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-6 gap-4">
+          <!-- Card 1: Door -->
+          <div id="card-door" class="glass-card rounded-2xl p-5 col-span-2 md:col-span-1 flex flex-col gap-3">
+            <div class="flex items-center justify-between">
+              <span class="text-xs font-semibold text-slate-400 uppercase tracking-wider">Status Pintu</span>
+              <div id="card-door-icon-wrap" class="w-8 h-8 rounded-lg bg-rose-500/20 flex items-center justify-center">
+                <i data-lucide="lock" id="card-door-icon" class="w-4 h-4 text-rose-400"></i>
+              </div>
+            </div>
+            <div>
+              <div id="card-door-value" class="text-xl font-bold font-mono text-rose-400">LOCKED</div>
+              <div id="card-door-time" class="text-xs text-slate-500 mt-1">—</div>
+            </div>
+          </div>
+          <!-- Card 2: ESP32 -->
+          <div class="glass-card rounded-2xl p-5 flex flex-col gap-3">
+            <div class="flex items-center justify-between">
+              <span class="text-xs font-semibold text-slate-400 uppercase tracking-wider">ESP32</span>
+              <div class="w-8 h-8 rounded-lg bg-slate-700/50 flex items-center justify-center">
+                <i data-lucide="cpu" class="w-4 h-4 text-slate-400"></i>
+              </div>
+            </div>
+            <div>
+              <div id="card-esp-value" class="text-xl font-bold font-mono text-slate-400">OFFLINE</div>
+              <div class="text-xs text-slate-500 mt-1">Mikrokontroler</div>
+            </div>
+          </div>
+          <!-- Card 3: RFID -->
+          <div class="glass-card rounded-2xl p-5 flex flex-col gap-3">
+            <div class="flex items-center justify-between">
+              <span class="text-xs font-semibold text-slate-400 uppercase tracking-wider">RFID Terakhir</span>
+              <div class="w-8 h-8 rounded-lg bg-violet-500/20 flex items-center justify-center">
+                <i data-lucide="credit-card" class="w-4 h-4 text-violet-400"></i>
+              </div>
+            </div>
+            <div>
+              <div id="card-rfid-value" class="text-base font-bold font-mono text-violet-400 tracking-widest">—</div>
+              <div id="card-rfid-name" class="text-xs text-slate-500 mt-1">Belum ada scan</div>
+            </div>
+          </div>
+          <!-- Card 4: Total -->
+          <div class="glass-card rounded-2xl p-5 flex flex-col gap-3">
+            <div class="flex items-center justify-between">
+              <span class="text-xs font-semibold text-slate-400 uppercase tracking-wider">Akses Hari Ini</span>
+              <div class="w-8 h-8 rounded-lg bg-blue-500/20 flex items-center justify-center">
+                <i data-lucide="activity" class="w-4 h-4 text-blue-400"></i>
+              </div>
+            </div>
+            <div>
+              <div id="card-total-value" class="text-3xl font-bold text-white">0</div>
+              <div class="text-xs text-slate-500 mt-1">Total percobaan</div>
+            </div>
+          </div>
+          <!-- Card 5: Granted -->
+          <div class="glass-card rounded-2xl p-5 flex flex-col gap-3">
+            <div class="flex items-center justify-between">
+              <span class="text-xs font-semibold text-slate-400 uppercase tracking-wider">Berhasil</span>
+              <div class="w-8 h-8 rounded-lg bg-emerald-500/20 flex items-center justify-center">
+                <i data-lucide="check-circle" class="w-4 h-4 text-emerald-400"></i>
+              </div>
+            </div>
+            <div>
+              <div id="card-granted-value" class="text-3xl font-bold text-emerald-400">0</div>
+              <div class="text-xs text-slate-500 mt-1">GRANTED</div>
+            </div>
+          </div>
+          <!-- Card 6: Denied -->
+          <div class="glass-card rounded-2xl p-5 flex flex-col gap-3">
+            <div class="flex items-center justify-between">
+              <span class="text-xs font-semibold text-slate-400 uppercase tracking-wider">Ditolak</span>
+              <div class="w-8 h-8 rounded-lg bg-rose-500/20 flex items-center justify-center">
+                <i data-lucide="x-circle" class="w-4 h-4 text-rose-400"></i>
+              </div>
+            </div>
+            <div>
+              <div id="card-denied-value" class="text-3xl font-bold text-rose-400">0</div>
+              <div class="text-xs text-slate-500 mt-1">DENIED</div>
+            </div>
+          </div>
+        </div>
+
+        <!-- CHARTS -->
+        <div class="grid grid-cols-1 lg:grid-cols-3 gap-4">
+          <!-- Activity Line -->
+          <div class="glass-card rounded-2xl p-6 lg:col-span-2">
+            <div class="flex items-center justify-between mb-5 flex-wrap gap-3">
+              <div>
+                <h3 class="text-white font-semibold text-sm">Aktivitas Akses Realtime</h3>
+                <p class="text-slate-400 text-xs mt-0.5">Kumulatif per menit · 10 titik terakhir</p>
+              </div>
+              <div class="flex items-center gap-4">
+                <div class="flex items-center gap-1.5">
+                  <span class="w-2.5 h-2.5 rounded-full" style="background:#34d399"></span>
+                  <span class="text-xs text-slate-400">Granted</span>
+                </div>
+                <div class="flex items-center gap-1.5">
+                  <span class="w-2.5 h-2.5 rounded-full" style="background:#fb7185"></span>
+                  <span class="text-xs text-slate-400">Denied</span>
+                </div>
+              </div>
+            </div>
+            <div class="chart-wrap" style="height:220px;">
+              <canvas id="chart-activity"></canvas>
+            </div>
+          </div>
+          <!-- Donut -->
+          <div class="glass-card rounded-2xl p-6">
+            <div class="mb-4">
+              <h3 class="text-white font-semibold text-sm">Distribusi Akses</h3>
+              <p class="text-slate-400 text-xs mt-0.5">Perbandingan GRANTED vs DENIED</p>
+            </div>
+            <div class="chart-wrap flex items-center justify-center" style="height:175px;">
+              <canvas id="chart-donut"></canvas>
+            </div>
+            <div class="flex justify-center gap-8 mt-5">
+              <div class="text-center">
+                <div id="donut-granted-pct" class="text-emerald-400 font-bold text-xl font-mono">—</div>
+                <div class="text-xs text-slate-500 mt-0.5">Berhasil</div>
+              </div>
+              <div class="text-center">
+                <div id="donut-denied-pct" class="text-rose-400 font-bold text-xl font-mono">—</div>
+                <div class="text-xs text-slate-500 mt-0.5">Ditolak</div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- DATA LOGGER -->
+        <div class="glass-card rounded-2xl p-6">
+          <div class="flex items-center justify-between mb-5 flex-wrap gap-4">
+            <div>
+              <h3 class="text-white font-semibold text-sm">Histori Akses</h3>
+              <p id="log-count-label" class="text-slate-400 text-xs mt-0.5">0 record tersimpan</p>
+            </div>
+            <div class="flex items-center gap-2 flex-wrap">
+              <button onclick="exportCSV()" class="btn btn-success" style="font-size:12px;padding:7px 12px">
+                <i data-lucide="download" class="w-3.5 h-3.5"></i> Export CSV
+              </button>
+              <button onclick="openModal()" class="btn btn-danger" style="font-size:12px;padding:7px 12px">
+                <i data-lucide="trash-2" class="w-3.5 h-3.5"></i> Hapus Semua
+              </button>
+            </div>
+          </div>
+          <div class="overflow-x-auto rounded-xl border border-blue-500/10">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th>Waktu</th>
+                  <th>UID RFID</th>
+                  <th>Pengguna</th>
+                  <th>Status Akses</th>
+                  <th>Status Pintu</th>
+                  <th class="text-right pr-4">Hapus</th>
+                </tr>
+              </thead>
+              <tbody id="access-tbody">
+                <tr><td colspan="6" class="text-center py-12 text-slate-600">
+                  <div class="flex flex-col items-center gap-2">
+                    <i data-lucide="inbox" class="w-9 h-9"></i>
+                    <span class="text-sm">Belum ada data akses</span>
+                    <span class="text-xs text-slate-700">Scan RFID pada ESP32 atau aktifkan Demo Mode</span>
+                  </div>
+                </td></tr>
+              </tbody>
+            </table>
+          </div>
+          <!-- Pagination -->
+          <div class="flex items-center justify-between mt-4 flex-wrap gap-3">
+            <div class="text-xs text-slate-500">
+              Menampilkan <span id="page-start">0</span>–<span id="page-end">0</span>
+              dari <span id="page-total">0</span> record
+            </div>
+            <div class="flex items-center gap-2">
+              <button id="btn-prev" onclick="changePage(-1)" class="btn btn-ghost" style="font-size:12px;padding:6px 12px" disabled>
+                <i data-lucide="chevron-left" class="w-3.5 h-3.5"></i> Prev
+              </button>
+              <span id="page-indicator" class="text-xs text-slate-400 px-2 font-mono">1 / 1</span>
+              <button id="btn-next" onclick="changePage(1)" class="btn btn-ghost" style="font-size:12px;padding:6px 12px" disabled>
+                Next <i data-lucide="chevron-right" class="w-3.5 h-3.5"></i>
+              </button>
+            </div>
+          </div>
+        </div>
+
+      </div>
+    </section>
+
+    <footer class="text-center pb-4">
+      <p class="text-slate-700 text-xs font-mono">AccessGuard v1.1 &middot; Institut Teknologi PLN &middot; Pemrograman IoT 2026</p>
+    </footer>
+
+  </main>
+</div>
+
+<script>
+'use strict';
+
+/* ── CONSTANTS & STATE ──────────────────────────────────────── */
+const DB_NAME='AccessGuardDB', DB_VERSION=1, STORE_NAME='access_logs', PAGE_SIZE=10;
+
+const S = {
+  mqttClient:null, isConnected:false, topic:'smartdoor/access', db:null,
+  doorStatus:'LOCKED', esp32Status:'OFFLINE',
+  countTotal:0, countGranted:0, countDenied:0,
+  allLogs:[], currentPage:1,
+  chartLabels:[], chartGranted:[], chartDenied:[],
+  activityChart:null, donutChart:null, chartsReady:false,
+  esp32Timer:null,
+};
+
+// FIX-5: intentional disconnect flag
+let _intentional = false;
+// Demo interval
+let _demoInterval = null;
+
+/* ── TIMESTAMP UTILS (FIX-2, FIX-3) ────────────────────────── */
+// All timestamps stored as "YYYY-MM-DD HH:mm:ss" local time.
+// This ensures recalculateStats() comparison works with todayLocalDate().
+function pad(n){return String(n).padStart(2,'0')}
+
+function nowTimestamp(){
+  const d=new Date();
+  return `${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`;
+}
+
+// FIX-2: LOCAL date string to avoid UTC off-by-one near midnight
+function todayLocal(){
+  const d=new Date();
+  return `${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}`;
+}
+
+// FIX-3: normalize any incoming timestamp to "YYYY-MM-DD HH:mm:ss"
+function normalizeTs(ts){
+  if(!ts) return nowTimestamp();
+  if(/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/.test(ts)) return ts;
+  const d=new Date(ts);
+  if(!isNaN(d.getTime())) return `${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`;
+  return nowTimestamp();
+}
+
+// Format "YYYY-MM-DD HH:mm:ss" → "DD/MM/YYYY HH:mm:ss" for table display
+function fmtTs(ts){
+  if(!ts) return '—';
+  const m=ts.match(/^(\d{4})-(\d{2})-(\d{2}) (\d{2}:\d{2}:\d{2})$/);
+  return m ? `${m[3]}/${m[2]}/${m[1]} ${m[4]}` : ts;
+}
+
+function esc(s){
+  return String(s||'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+}
+
+/* ── INDEXEDDB ──────────────────────────────────────────────── */
+function initDB(){
+  return new Promise((res,rej)=>{
+    const r=indexedDB.open(DB_NAME,DB_VERSION);
+    r.onupgradeneeded=e=>{
+      const db=e.target.result;
+      if(!db.objectStoreNames.contains(STORE_NAME)){
+        const st=db.createObjectStore(STORE_NAME,{keyPath:'id',autoIncrement:true});
+        st.createIndex('timestamp','timestamp',{unique:false});
+        st.createIndex('access','access',{unique:false});
+      }
+    };
+    r.onsuccess=e=>{S.db=e.target.result;res()};
+    r.onerror=()=>rej(r.error);
+    r.onblocked=()=>rej(new Error('IndexedDB blocked'));
+  });
+}
+
+function saveLog(entry){
+  if(!S.db) return;
+  const tx=S.db.transaction(STORE_NAME,'readwrite');
+  tx.objectStore(STORE_NAME).add(entry);
+  tx.oncomplete=()=>loadLogsFromDB();
+  tx.onerror=e=>console.error('[DB] save error',e.target.error);
+}
+
+function loadLogsFromDB(){
+  if(!S.db) return;
+  const tx=S.db.transaction(STORE_NAME,'readonly');
+  const r=tx.objectStore(STORE_NAME).getAll();
+  r.onsuccess=()=>{
+    S.allLogs=(r.result||[]).slice().reverse();
+    recalcStats();
+    renderTable();
+    updateDonut();
+  };
+  // BUG-FIX-E: Previously there was no onerror handler — IndexedDB read failures
+  // were silently swallowed with no feedback to the user or developer.
+  r.onerror=e=>console.error('[DB] loadLogs error',e.target.error);
+}
+
+function deleteLog(id){
+  if(!S.db) return;
+  const tx=S.db.transaction(STORE_NAME,'readwrite');
+  tx.objectStore(STORE_NAME).delete(id);
+  tx.oncomplete=()=>loadLogsFromDB();
+}
+
+function clearAllLogs(){
+  if(!S.db) return;
+  const tx=S.db.transaction(STORE_NAME,'readwrite');
+  tx.objectStore(STORE_NAME).clear();
+  tx.oncomplete=()=>{
+    S.allLogs=[]; S.countTotal=S.countGranted=S.countDenied=0; S.currentPage=1;
+    // BUG-FIX-D: Clear activity chart state arrays so the line chart is also
+    // wiped when all logs are deleted. Previously only the donut + stat cards
+    // were reset; the line chart kept showing historical data indefinitely.
+    S.chartLabels=[]; S.chartGranted=[]; S.chartDenied=[];
+    if(S.activityChart){
+      S.activityChart.data.labels=[];
+      S.activityChart.data.datasets[0].data=[];
+      S.activityChart.data.datasets[1].data=[];
+      S.activityChart.update('active');
+    }
+    renderTable(); updateStatCards(); updateDonut();
+    showToast('Semua data histori berhasil dihapus','success');
+  };
+  tx.onerror=e=>console.error('[DB] clearAll error',e.target.error);
+}
+
+/* ── STATISTICS (FIX-2) ─────────────────────────────────────── */
+function recalcStats(){
+  const today=todayLocal(); // "YYYY-MM-DD" local — matches stored "YYYY-MM-DD HH:mm:ss".startsWith
+  const t=S.allLogs.filter(l=>l.timestamp&&l.timestamp.startsWith(today));
+  S.countTotal=t.length;
+  S.countGranted=t.filter(l=>l.access==='GRANTED').length;
+  S.countDenied=t.filter(l=>l.access==='DENIED').length;
+  updateStatCards();
+}
+
+/* ── BACKEND API POLLING (pengganti koneksi MQTT langsung) ───── */
+let _apiPollTimer = null;
+let _lastAccessTimestamp = null; // mencegah toast/log duplikat untuk akses yang sama
+
+function apiBaseUrl(){
+  return document.getElementById('api-base-url').value.trim().replace(/\/$/,'');
+}
+
+async function apiConnect(){
+  const base = apiBaseUrl();
+  if(!base){ showToast('Isi Backend URL terlebih dahulu','error'); return; }
+
+  document.getElementById('btn-connect').disabled = true;
+  showToast('Menghubungkan ke backend...','info');
+
+  try{
+    const res = await fetch(base + '/');
+    if(!res.ok) throw new Error('HTTP ' + res.status);
+
+    setMqttStatus(true); // dot indicator "MQTT" dipakai ulang sebagai indikator koneksi backend
+    showToast('Terhubung ke backend: ' + base,'success');
+    document.getElementById('btn-disconnect').disabled = false;
+    document.getElementById('btn-door-open').disabled = false;
+    document.getElementById('btn-door-close').disabled = false;
+    expandDashboard();
+
+    const interval = Math.max(1, parseInt(document.getElementById('api-poll-interval').value,10) || 3) * 1000;
+    pollBackend(); // langsung fetch sekali
+    _apiPollTimer = setInterval(pollBackend, interval);
+
+  } catch(e){
+    setMqttStatus(false);
+    showToast('Gagal terhubung ke backend: ' + e.message,'error');
+    document.getElementById('btn-connect').disabled = false;
+  }
+}
+
+function apiDisconnect(){
+  if(_demoInterval){ clearInterval(_demoInterval); _demoInterval=null; resetDemoBtn(); }
+  if(_apiPollTimer){ clearInterval(_apiPollTimer); _apiPollTimer=null; }
+
+  clearEsp32Timer();
+  setMqttStatus(false); setEsp32Status('OFFLINE');
+  document.getElementById('btn-connect').disabled = false;
+  document.getElementById('btn-disconnect').disabled = true;
+  document.getElementById('btn-door-open').disabled = true;
+  document.getElementById('btn-door-close').disabled = true;
+  collapseDashboard();
+  showToast('Monitoring dihentikan','info');
+}
+
+async function pollBackend(){
+  const base = apiBaseUrl();
+  try{
+    // Ambil status pintu, status perangkat, dan log akses terbaru secara paralel
+    const [doorRes, deviceRes, accessRes] = await Promise.allSettled([
+      fetch(base + '/api/door/status'),
+      fetch(base + '/api/device/status'),
+      fetch(base + '/api/access?limit=1')
+    ]);
+
+    // ESP32 dianggap online jika backend bisa dihubungi sama sekali
+    setEsp32Status('ONLINE');
+    resetEsp32Timer();
+
+    if(doorRes.status==='fulfilled' && doorRes.value.ok){
+      const door = await doorRes.value.json();
+      updateDoorCard(door.door==='unlocked' ? 'UNLOCKED' : 'LOCKED');
+    }
+
+    if(accessRes.status==='fulfilled' && accessRes.value.ok){
+      const logs = await accessRes.value.json();
+      if(Array.isArray(logs) && logs.length>0){
+        const latest = logs[0];
+        // Hanya proses jika ini data baru (hindari duplikat dari polling sebelumnya)
+        if(latest.timestamp !== _lastAccessTimestamp){
+          _lastAccessTimestamp = latest.timestamp;
+          processPayload({
+            device_id: latest.device_id,
+            uid: latest.uid,
+            name: latest.name,
+            status: latest.status,
+            door_open: latest.door_open,
+            timestamp: latest.timestamp
+          });
+        }
+      }
+    }
+
+  } catch(e){
+    console.warn('[Backend Poll] error:', e);
+    setEsp32Status('OFFLINE');
+  }
+}
+
+async function sendDoorCommand(cmd){
+  const base = apiBaseUrl();
+  try{
+    const res = await fetch(base + '/api/door/' + cmd, { method:'POST' });
+    if(!res.ok) throw new Error('HTTP ' + res.status);
+    const data = await res.json();
+    showToast(data.message || ('Perintah ' + cmd + ' terkirim'), 'success');
+  } catch(e){
+    showToast('Gagal kirim perintah: ' + e.message, 'error');
+  }
+}
+
+/* ── PAYLOAD PROCESSOR (FIX-7) ──────────────────────────────── */
+function processPayload(payload){
+
+    const {
+        uid,
+        name,
+        status,
+        door_open,
+        timestamp,
+        device_id
+    } = payload;
+
+    // ESP32 dianggap online setiap ada payload
+    setEsp32Status("ONLINE");
+    resetEsp32Timer();
+
+    updateDoorCard(
+        door_open ? "UNLOCKED" : "LOCKED"
+    );
+
+    if(uid){
+
+        setColor(
+            "card-rfid-value",
+            uid,
+            "text-violet-400"
+        );
+
+        const n=document.getElementById("card-rfid-name");
+
+        // BUG-FIX-F: guard against undefined name — textContent = undefined produces
+        // the literal string "undefined" visible in the UI.
+        if(n)
+            n.textContent=name||'—';
+
+    }
+
+    const access =
+        status &&
+        status.toUpperCase()=="GRANTED"
+            ? "GRANTED"
+            : "DENIED";
+
+    const ts=normalizeTs(timestamp);
+
+    saveLog({
+        timestamp:ts,
+        rfid_uid:uid,
+        user:name,
+        access:access,
+        door_status:door_open ? "UNLOCKED":"LOCKED"
+    });
+
+    pushChart(ts,access);
+
+    showToast(
+        // BUG-FIX-G: uid can be undefined from a malformed payload; guard it so
+        // the toast never displays the literal string "undefined - DENIED".
+        `${uid||'NO-UID'} — ${access}`,
+        access=="GRANTED"?"success":"error"
+    );
+
+}
+
+/* ── DOOR CARD (FIX-8, FIX-9) ───────────────────────────────── */
+function updateDoorCard(status){
+  S.doorStatus=status;
+  const ok=status==='UNLOCKED';
+
+  setColor('card-door-value',status,ok?'text-emerald-400':'text-rose-400');
+
+  // FIX-9: use getElementById on the wrapper, not fragile closest('.w-8')
+  const wrap=document.getElementById('card-door-icon-wrap');
+  if(wrap) wrap.className=`w-8 h-8 rounded-lg flex items-center justify-center ${ok?'bg-emerald-500/20':'bg-rose-500/20'}`;
+
+  // FIX-8: clear old SVG, set new data-lucide, then createIcons() without invalid 'nodes' arg
+  const icon=document.getElementById('card-door-icon');
+  if(icon){
+    icon.setAttribute('data-lucide',ok?'lock-open':'lock');
+    icon.className=`w-4 h-4 ${ok?'text-emerald-400':'text-rose-400'}`;
+    icon.innerHTML=''; // clear previous SVG render
+  }
+
+  const card=document.getElementById('card-door');
+  if(card){card.classList.remove('door-locked','door-unlocked');card.classList.add(ok?'door-unlocked':'door-locked');}
+
+  const t=document.getElementById('card-door-time');
+  if(t) t.textContent=new Date().toLocaleTimeString('id-ID');
+
+  lucide.createIcons(); // FIX-8: no invalid options
+}
+
+/* ── STATUS SETTERS ─────────────────────────────────────────── */
+function setEsp32Status(status){
+  S.esp32Status=status;
+  const on=status==='ONLINE';
+  const dot=document.getElementById('esp32-dot');
+  const txt=document.getElementById('esp32-status-text');
+  if(dot){dot.classList.toggle('online',on);dot.classList.toggle('offline',!on);}
+  if(txt){txt.textContent=on?'Online':'Offline';txt.style.color=on?'#34d399':'#fb7185';}
+  setColor('card-esp-value',status,on?'text-emerald-400':'text-slate-400');
+}
+
+function setMqttStatus(on){
+  S.isConnected=on;
+  const dot=document.getElementById('mqtt-dot');
+  const txt=document.getElementById('mqtt-status-text');
+  if(dot){dot.classList.toggle('online',on);dot.classList.toggle('offline',!on);}
+  if(txt){txt.textContent=on?'Online':'Offline';txt.style.color=on?'#34d399':'#fb7185';}
+}
+
+function updateStatCards(){
+  setColor('card-total-value',S.countTotal,'text-white');
+  setColor('card-granted-value',S.countGranted,'text-emerald-400');
+  setColor('card-denied-value',S.countDenied,'text-rose-400');
+  const el=document.getElementById('log-count-label');
+  if(el) el.textContent=`${S.allLogs.length} record tersimpan`;
+}
+
+/* ── SET COLOR ON ELEMENT (FIX-1) ───────────────────────────── */
+// FIX-1: regex ONLY matches Tailwind color classes (text-{color}-{shade} or text-white/black).
+// Does NOT match size classes like text-xl, text-3xl, text-sm, text-xs, text-base.
+// BUG-FIX-C: Removed the /g flag. With /g, RegExp.test() is stateful — lastIndex
+// advances after each match and is shared across all .filter() iterations, causing
+// some color classes to survive and some non-color classes to be incorrectly stripped.
+// Without /g, .test() always starts from index 0 — deterministic and correct.
+const COLOR_RE=/\btext-(?:white|black|current|transparent|slate|gray|zinc|neutral|stone|red|orange|amber|yellow|lime|green|emerald|teal|cyan|sky|blue|indigo|violet|purple|fuchsia|pink|rose)-\d+\b|\btext-(?:white|black|current|transparent)\b/;
+
+function setColor(id,value,colorClass){
+  const el=document.getElementById(id);
+  if(!el) return;
+  // Strip ONLY color classes; preserve text-xl, text-3xl, font-bold, font-mono, etc.
+  const kept=[...el.classList].filter(c=>!COLOR_RE.test(c));
+  el.className=kept.join(' ')+' '+colorClass;
+  // Trigger flip animation
+  el.classList.remove('value-update');
+  void el.offsetWidth;
+  el.textContent=value;
+  el.classList.add('value-update');
+}
+
+/* ── EXPAND / COLLAPSE (FIX-4) ──────────────────────────────── */
+function expandDashboard(){
+  const form=document.getElementById('mqtt-form-section');
+  const dash=document.getElementById('dashboard-section');
+  form.className='collapse-section section-hidden'; form.style.maxHeight='0';
+  dash.className='collapse-section section-visible'; dash.style.maxHeight='12000px';
+
+  // FIX-4: initialize charts only once, now that canvas has real layout dimensions
+  if(!S.chartsReady){initCharts();S.chartsReady=true;}
+
+  // Resize after CSS transition finishes (~550ms) to fill correct container width
+  setTimeout(()=>{
+    if(S.activityChart) S.activityChart.resize();
+    if(S.donutChart)    S.donutChart.resize();
+    updateDonut();
+  },620);
+}
+
+function collapseDashboard(){
+  const form=document.getElementById('mqtt-form-section');
+  const dash=document.getElementById('dashboard-section');
+  dash.className='collapse-section section-hidden'; dash.style.maxHeight='0';
+  form.className='collapse-section section-visible'; form.style.maxHeight='1000px';
+}
+
+/* ── ESP32 WATCHDOG (FIX-10) ────────────────────────────────── */
+function resetEsp32Timer(){
+  clearEsp32Timer();
+  S.esp32Timer=setTimeout(()=>{
+    if(S.isConnected&&S.esp32Status==='ONLINE'){
+      setEsp32Status('OFFLINE');
+      showToast('ESP32 tidak merespons lebih dari 60 detik','error');
+    }
+  },60000);
+}
+function clearEsp32Timer(){if(S.esp32Timer){clearTimeout(S.esp32Timer);S.esp32Timer=null;}}
+
+/* ── TABLE ──────────────────────────────────────────────────── */
+function renderTable(){
+  const tbody=document.getElementById('access-tbody');
+  if(!tbody) return;
+
+  const total=S.allLogs.length;
+  const pages=Math.max(1,Math.ceil(total/PAGE_SIZE));
+  S.currentPage=Math.max(1,Math.min(S.currentPage,pages));
+
+  const start=(S.currentPage-1)*PAGE_SIZE;
+  const end=Math.min(start+PAGE_SIZE,total);
+  const slice=S.allLogs.slice(start,end);
+
+  const $=id=>document.getElementById(id);
+  $('page-start').textContent=total?start+1:0;
+  $('page-end').textContent=end;
+  $('page-total').textContent=total;
+  $('page-indicator').textContent=`${S.currentPage} / ${pages}`;
+  $('btn-prev').disabled=S.currentPage<=1;
+  $('btn-next').disabled=S.currentPage>=pages;
+  const lbl=$('log-count-label');
+  if(lbl) lbl.textContent=`${total} record tersimpan`;
+
+  if(!slice.length){
+    tbody.innerHTML=`<tr><td colspan="6" class="text-center py-12 text-slate-600">
+      <div class="flex flex-col items-center gap-2">
+        <i data-lucide="inbox" class="w-9 h-9"></i>
+        <span class="text-sm">Belum ada data akses</span>
+        <span class="text-xs text-slate-700">Scan RFID pada ESP32 atau aktifkan Demo Mode</span>
+      </div></td></tr>`;
+    lucide.createIcons(); return;
+  }
+
+  tbody.innerHTML=slice.map((row,i)=>{
+    const ok=row.access==='GRANTED';
+    const ul=row.door_status==='UNLOCKED';
+    return `<tr class="${i===0&&S.currentPage===1?'row-new':''}">
+      <td class="text-slate-300 font-mono text-xs whitespace-nowrap">${fmtTs(row.timestamp)}</td>
+      <td class="font-mono text-violet-400 text-xs tracking-widest whitespace-nowrap">${esc(row.rfid_uid||'—')}</td>
+      <td class="text-slate-200 text-sm font-medium">${esc(row.user||'—')}</td>
+      <td><span class="badge ${ok?'badge-green':'badge-red'}">${ok?'✓':'✗'} ${esc(row.access||'—')}</span></td>
+      <td><span class="badge ${ul?'badge-green':'badge-amber'}">${esc(row.door_status||'—')}</span></td>
+      <td class="text-right pr-4">
+        <button onclick="deleteLog(${row.id})" class="text-slate-600 hover:text-rose-400 transition-colors p-1 rounded-md hover:bg-rose-400/10" title="Hapus record ini">
+          <i data-lucide="trash-2" class="w-3.5 h-3.5"></i>
+        </button>
+      </td>
+    </tr>`;
+  }).join('');
+  lucide.createIcons();
+}
+
+function changePage(dir){
+  S.currentPage=Math.max(1,Math.min(Math.ceil(S.allLogs.length/PAGE_SIZE)||1,S.currentPage+dir));
+  renderTable();
+}
+
+/* ── EXPORT CSV ──────────────────────────────────────────────── */
+function exportCSV(){
+  if(!S.allLogs.length){showToast('Tidak ada data untuk diekspor','error');return;}
+  const hdr=['Waktu','UID RFID','Nama Pengguna','Status Akses','Status Pintu'];
+  const rows=S.allLogs.map(r=>[r.timestamp,r.rfid_uid,r.user,r.access,r.door_status]
+    .map(v=>`"${(v||'').replace(/"/g,'""')}"`).join(','));
+  const csv='\ufeff'+[hdr.join(','),...rows].join('\r\n');
+  const url=URL.createObjectURL(new Blob([csv],{type:'text/csv;charset=utf-8;'}));
+  const a=Object.assign(document.createElement('a'),{href:url,download:`accessguard_${todayLocal()}.csv`});
+  a.click(); setTimeout(()=>URL.revokeObjectURL(url),1000);
+  showToast(`${S.allLogs.length} record diekspor ke CSV`,'success');
+}
+
+/* ── MODAL ───────────────────────────────────────────────────── */
+function openModal(){document.getElementById('confirm-modal').classList.add('open');}
+function closeModal(){document.getElementById('confirm-modal').classList.remove('open');}
+function confirmDeleteAll(){closeModal();clearAllLogs();}
+document.getElementById('confirm-modal').addEventListener('click',e=>{if(e.target===e.currentTarget)closeModal();});
+document.addEventListener('keydown',e=>{if(e.key==='Escape')closeModal();});
+
+/* ── TOAST ───────────────────────────────────────────────────── */
+function showToast(msg,type='info'){
+  const c=document.getElementById('toast-container');
+  if(!c) return;
+  const icons={success:'check-circle',error:'x-circle',info:'info'};
+  const cls={success:'toast-success',error:'toast-error',info:'toast-info'};
+  const div=document.createElement('div');
+  div.className=`toast ${cls[type]||'toast-info'}`;
+  div.setAttribute('role','alert');
+  div.innerHTML=`<i data-lucide="${icons[type]}" style="width:15px;height:15px;flex-shrink:0"></i><span>${esc(msg)}</span>`;
+  c.appendChild(div); lucide.createIcons();
+  setTimeout(()=>{
+    div.style.transition='opacity .3s,transform .3s';
+    div.style.opacity='0'; div.style.transform='translateX(106%)';
+    setTimeout(()=>div.remove(),320);
+  },3800);
+}
+
+/* ── CLOCK ───────────────────────────────────────────────────── */
+function updateClock(){
+  const now=new Date();
+  const t=document.getElementById('clock-time');
+  const d=document.getElementById('clock-date');
+  if(t) t.textContent=now.toLocaleTimeString('id-ID',{hour:'2-digit',minute:'2-digit',second:'2-digit'});
+  if(d) d.textContent=now.toLocaleDateString('id-ID',{weekday:'short',day:'numeric',month:'short',year:'numeric'});
+}
+
+/* ── CHARTS (FIX-4, FIX-12) ─────────────────────────────────── */
+// FIX-4: called from expandDashboard() on first open — canvas has real dimensions
+function initCharts(){
+  Chart.defaults.color='rgba(148,163,184,.75)';
+  Chart.defaults.borderColor='rgba(59,130,246,.07)';
+  Chart.defaults.font.family="'Inter',sans-serif";
+  Chart.defaults.font.size=11;
+
+  const ac=document.getElementById('chart-activity');
+  if(!ac) return;
+  const cx=ac.getContext('2d');
+
+  const gGrad=cx.createLinearGradient(0,0,0,220);
+  gGrad.addColorStop(0,'rgba(52,211,153,.28)'); gGrad.addColorStop(1,'rgba(52,211,153,0)');
+  const dGrad=cx.createLinearGradient(0,0,0,220);
+  dGrad.addColorStop(0,'rgba(251,113,133,.22)'); dGrad.addColorStop(1,'rgba(251,113,133,0)');
+
+  S.activityChart=new Chart(ac,{
+    type:'line',
+    data:{
+      labels:[...S.chartLabels],
+      datasets:[
+        {label:'Granted',data:[...S.chartGranted],borderColor:'#34d399',backgroundColor:gGrad,
+         borderWidth:2,tension:.42,fill:true,pointRadius:4,pointBackgroundColor:'#34d399',
+         pointBorderColor:'transparent',pointHoverRadius:6},
+        {label:'Denied',data:[...S.chartDenied],borderColor:'#fb7185',backgroundColor:dGrad,
+         borderWidth:2,tension:.42,fill:true,pointRadius:4,pointBackgroundColor:'#fb7185',
+         pointBorderColor:'transparent',pointHoverRadius:6},
+      ]
+    },
+    options:{
+      responsive:true,maintainAspectRatio:false,interaction:{mode:'index',intersect:false},
+      plugins:{
+        legend:{display:false},
+        tooltip:{backgroundColor:'rgba(9,14,28,.97)',borderColor:'rgba(59,130,246,.3)',
+          borderWidth:1,padding:12,titleColor:'#94a3b8',bodyColor:'#e2e8f0',cornerRadius:10}
+      },
+      scales:{
+        x:{grid:{color:'rgba(59,130,246,.06)'},ticks:{maxRotation:0,maxTicksLimit:7,font:{family:"'JetBrains Mono',monospace",size:9}}},
+        y:{grid:{color:'rgba(59,130,246,.06)'},beginAtZero:true,ticks:{stepSize:1,precision:0}}
+      }
+    }
+  });
+
+  const dc=document.getElementById('chart-donut');
+  if(!dc) return;
+  // FIX-12: proper empty state — muted equal slices, tooltip filtered when empty
+  S.donutChart=new Chart(dc,{
+    type:'doughnut',
+    data:{
+      labels:['Granted','Denied'],
+      datasets:[{data:[1,1],backgroundColor:['rgba(30,40,60,.5)','rgba(30,40,60,.5)'],borderColor:['rgba(59,130,246,.08)','rgba(59,130,246,.08)'],borderWidth:1,hoverOffset:6}]
+    },
+    options:{
+      responsive:true,maintainAspectRatio:false,cutout:'68%',
+      plugins:{
+        legend:{display:false},
+        tooltip:{
+          backgroundColor:'rgba(9,14,28,.97)',borderColor:'rgba(59,130,246,.3)',
+          borderWidth:1,padding:12,cornerRadius:10,
+          filter:()=>(S.countGranted+S.countDenied)>0 // FIX-12: hide tooltip on empty
+        }
+      }
+    }
+  });
+}
+
+// FIX-3: timestamp is now always "YYYY-MM-DD HH:mm:ss" so slice(11,16) = "HH:mm" reliably
+function pushChart(ts,access){
+  if(!S.activityChart) return; // FIX-4: guard
+  const label=ts&&ts.length>=16?ts.slice(11,16):new Date().toLocaleTimeString('id-ID',{hour:'2-digit',minute:'2-digit'});
+  const ok=access==='GRANTED';
+  const last=S.chartLabels[S.chartLabels.length-1];
+
+  if(last===label){
+    const i=S.chartLabels.length-1;
+    if(ok) S.chartGranted[i]=(S.chartGranted[i]||0)+1;
+    else   S.chartDenied[i]=(S.chartDenied[i]||0)+1;
+  } else {
+    S.chartLabels.push(label); S.chartGranted.push(ok?1:0); S.chartDenied.push(ok?0:1);
+    if(S.chartLabels.length>10){S.chartLabels.shift();S.chartGranted.shift();S.chartDenied.shift();}
+  }
+
+  S.activityChart.data.labels=[...S.chartLabels];
+  S.activityChart.data.datasets[0].data=[...S.chartGranted];
+  S.activityChart.data.datasets[1].data=[...S.chartDenied];
+  S.activityChart.update('active');
+}
+
+function updateDonut(){
+  if(!S.donutChart) return; // FIX-4: guard
+  const g=S.countGranted,d=S.countDenied,t=g+d;
+  const ds=S.donutChart.data.datasets[0];
+  if(t===0){
+    // FIX-12: empty state — muted gray
+    ds.data=[1,1];
+    ds.backgroundColor=['rgba(30,40,60,.5)','rgba(30,40,60,.5)'];
+    ds.borderColor=['rgba(59,130,246,.08)','rgba(59,130,246,.08)'];
+  } else {
+    ds.data=[g,d];
+    ds.backgroundColor=['rgba(52,211,153,.82)','rgba(251,113,133,.82)'];
+    ds.borderColor=['rgba(52,211,153,.3)','rgba(251,113,133,.3)'];
+  }
+  S.donutChart.update('active');
+  const gEl=document.getElementById('donut-granted-pct');
+  const dEl=document.getElementById('donut-denied-pct');
+  if(gEl) gEl.textContent=t?`${Math.round(g/t*100)}%`:'—';
+  if(dEl) dEl.textContent=t?`${Math.round(d/t*100)}%`:'—';
+}
+
+/* ── DEMO MODE (FIX-3, FIX-6) ───────────────────────────────── */
+const DEMO_USERS=[
+  {uid:'A1B2C3D4',name:'Arif Prima Rahadian'},
+  {uid:'B5C6D7E8',name:'Budi Santoso'},
+  {uid:'C9D0E1F2',name:'Citra Dewi'},
+  {uid:'D3E4F5A6',name:'Dian Permata'},
+  {uid:'FF001122',name:'Unknown'},
+];
+
+function toggleDemoMode(){
+  if(_demoInterval){
+    clearInterval(_demoInterval);_demoInterval=null;resetDemoBtn();
+    showToast('Demo Mode dimatikan','info'); return;
+  }
+
+  setMqttStatus(true); setEsp32Status('ONLINE');
+  expandDashboard();
+  document.getElementById('btn-connect').disabled=true;
+  document.getElementById('btn-disconnect').disabled=false;
+
+  const btn=document.getElementById('btn-demo');
+  if(btn){btn.className='btn btn-amber demo-active ml-auto';
+    btn.innerHTML='<i data-lucide="square" class="w-4 h-4"></i><span class="hidden sm:inline">Stop Demo</span>';}
+  lucide.createIcons();
+
+  const fire=()=>{
+    const u=DEMO_USERS[Math.floor(Math.random()*DEMO_USERS.length)];
+    const status=u.name==='Unknown'?'DENIED':(Math.random()>.28?'GRANTED':'DENIED');
+    // BUG-FIX-H: Demo payload was using obsolete field names (rfid_uid, user,
+    // access, door_status, esp32_status) that processPayload() no longer reads.
+    // This caused ALL demo events to be undefined → always DENIED, no UID, no name,
+    // door always LOCKED. Now matches the actual ESP32 JSON schema exactly.
+    processPayload({
+      device_id:'demo-esp32',
+      uid:u.uid,
+      name:u.name,
+      status:status,
+      door_open:status==='GRANTED',
+      timestamp:nowTimestamp()
+    });
+  };
+
+  fire();
+  _demoInterval=setInterval(fire,4000);
+  showToast('Demo Mode aktif — data masuk tiap 4 detik. Klik "Stop Demo" untuk berhenti.','info');
+}
+
+function resetDemoBtn(){
+  const btn=document.getElementById('btn-demo');
+  if(btn){btn.className='btn btn-ghost ml-auto';
+    btn.innerHTML='<i data-lucide="test-tube" class="w-4 h-4"></i><span class="hidden sm:inline">Demo Mode</span>';}
+  lucide.createIcons();
+}
+
+/* ── INIT ────────────────────────────────────────────────────── */
+async function init(){
+  lucide.createIcons();
+  updateClock(); setInterval(updateClock,1000);
+
+  const cid=document.getElementById('mqtt-clientid');
+  if(cid&&!cid.value) cid.value='accessguard-'+Math.random().toString(36).slice(2,8);
+
+  try{
+    await initDB();
+    loadLogsFromDB(); // charts not yet ready — guarded by null checks inside
+  } catch(e){
+    console.error('[DB]',e);
+    showToast('IndexedDB tidak tersedia — histori tidak disimpan','error');
+  }
+  // NOTE: initCharts() is called on first expandDashboard() — NOT here (FIX-4)
+}
+
+document.addEventListener('DOMContentLoaded',init);
+</script>
+</body>
+</html>
