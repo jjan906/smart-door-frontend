@@ -628,11 +628,12 @@ function apiDisconnect(){
 async function pollBackend(){
   const base = apiBaseUrl();
   try{
-    // Ambil status pintu, status perangkat, dan log akses terbaru secara paralel
-    const [doorRes, deviceRes, accessRes] = await Promise.allSettled([
+    // Ambil status pintu, status perangkat, log akses, dan statistik secara paralel
+    const [doorRes, deviceRes, accessRes, statsRes] = await Promise.allSettled([
       fetch(base + '/api/door/status'),
       fetch(base + '/api/device/status'),
-      fetch(base + '/api/access?limit=1')
+      fetch(base + '/api/access?limit=1'),
+      fetch(base + '/api/access/stats')
     ]);
 
     // ESP32 dianggap online jika backend bisa dihubungi sama sekali
@@ -660,7 +661,6 @@ async function pollBackend(){
       const logs = await accessRes.value.json();
       if(Array.isArray(logs) && logs.length>0){
         const latest = logs[0];
-        // Hanya proses jika ini data baru (hindari duplikat dari polling sebelumnya)
         if(latest.timestamp !== _lastAccessTimestamp){
           _lastAccessTimestamp = latest.timestamp;
           processPayload({
@@ -673,6 +673,16 @@ async function pollBackend(){
           });
         }
       }
+    }
+
+    // ← TAMBAH INI
+    if(statsRes.status==='fulfilled' && statsRes.value.ok){
+      const stats = await statsRes.value.json();
+      S.countGranted = stats.granted;
+      S.countDenied  = stats.denied;
+      S.countTotal   = stats.total;
+      updateStatCards();
+      updateDonut();
     }
 
   } catch(e){
