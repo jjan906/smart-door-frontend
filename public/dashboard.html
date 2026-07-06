@@ -681,7 +681,10 @@ async function pollBackend(){
       S.countGranted = stats.granted;
       S.countDenied  = stats.denied;
       S.countTotal   = stats.total;
-      updateStatCards();
+      // Langsung update DOM tanpa recalcStats()
+      document.getElementById('card-total-value').textContent   = stats.total;
+      document.getElementById('card-granted-value').textContent = stats.granted;
+      document.getElementById('card-denied-value').textContent  = stats.denied;
       updateDonut();
     }
 
