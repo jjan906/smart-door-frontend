@@ -771,10 +771,10 @@ function updateDoorCard(status){
   // FIX-8: clear old SVG, set new data-lucide, then createIcons() without invalid 'nodes' arg
   const icon=document.getElementById('card-door-icon');
   if(icon){
-    icon.setAttribute('data-lucide',ok?'lock-open':'lock');
-    icon.className=`w-4 h-4 ${ok?'text-emerald-400':'text-rose-400'}`;
-    icon.innerHTML=''; // clear previous SVG render
-  }
+  icon.setAttribute('data-lucide',ok?'lock-open':'lock');
+  icon.setAttribute('class',`w-4 h-4 ${ok?'text-emerald-400':'text-rose-400'}`); // ← FIX
+  icon.innerHTML='';
+}
 
   const card=document.getElementById('card-door');
   if(card){card.classList.remove('door-locked','door-unlocked');card.classList.add(ok?'door-unlocked':'door-locked');}
