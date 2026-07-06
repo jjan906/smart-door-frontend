@@ -636,12 +636,24 @@ async function pollBackend(){
     ]);
 
     // ESP32 dianggap online jika backend bisa dihubungi sama sekali
+    if(deviceRes.status==='fulfilled' && deviceRes.value.ok){
+    const device = await deviceRes.value.json();
+    const receivedAt = new Date(device.received_at);
+    const ageSeconds = (Date.now() - receivedAt.getTime()) / 1000;
+  
+    if(device.state === 'online' && ageSeconds < 60){
     setEsp32Status('ONLINE');
     resetEsp32Timer();
+    } else {
+    setEsp32Status('OFFLINE');
+    }
+    } else {
+    setEsp32Status('OFFLINE');
+    }
 
     if(doorRes.status==='fulfilled' && doorRes.value.ok){
       const door = await doorRes.value.json();
-      updateDoorCard(door.door==='unlocked' ? 'UNLOCKED' : 'LOCKED');
+      updateDoorCard(door.door_status === 'unlocked' ? 'UNLOCKED' : 'LOCKED');
     }
 
     if(accessRes.status==='fulfilled' && accessRes.value.ok){
