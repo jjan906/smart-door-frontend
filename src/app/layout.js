@@ -1,6 +1,9 @@
 export const metadata = {
   title: "AccessGuard — Smart Door IoT Dashboard",
   description: "Dashboard monitoring Smart Door Lock IoT via Backend Go REST API",
+  icons: {
+    icon: '/logoSmartDoor.png',  // ← tambah ini
+  },
 };
 
 export default function RootLayout({ children }) {
