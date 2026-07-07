@@ -767,18 +767,26 @@ async function pollBackend(){
       updateDonut();
     }
 
-     // ← TAMBAH DI SINI
-    if(sensorRes.status==='fulfilled' && sensorRes.value.ok){
-      const sensor = await sensorRes.value.json();
-      const v = document.getElementById('card-voltage');
-      const c = document.getElementById('card-current');
-      const p = document.getElementById('card-power');
-      const s = document.getElementById('card-shunt');
-      if(v) v.textContent = sensor.voltage_V?.toFixed(2) ?? '—';
-      if(c) c.textContent = sensor.current_mA?.toFixed(1) ?? '—';
-      if(p) p.textContent = sensor.power_mW?.toFixed(1) ?? '—';
-      if(s) s.textContent = sensor.shunt_mV?.toFixed(2) ?? '—';
-    }
+    // GANTI JADI:
+if(sensorRes.status==='fulfilled' && sensorRes.value.ok){
+  const sensor = await sensorRes.value.json();
+  const sensorAge = (Date.now() - new Date(sensor.received_at).getTime()) / 1000;
+  const v = document.getElementById('card-voltage');
+  const c = document.getElementById('card-current');
+  const p = document.getElementById('card-power');
+  const s = document.getElementById('card-shunt');
+  if(sensorAge < 60){
+    if(v) v.textContent = sensor.voltage_V?.toFixed(2) ?? '—';
+    if(c) c.textContent = sensor.current_mA?.toFixed(1) ?? '—';
+    if(p) p.textContent = sensor.power_mW?.toFixed(1) ?? '—';
+    if(s) s.textContent = sensor.shunt_mV?.toFixed(2) ?? '—';
+  } else {
+    if(v) v.textContent='—';
+    if(c) c.textContent='—';
+    if(p) p.textContent='—';
+    if(s) s.textContent='—';
+  }
+}
 
   } catch(e){
     console.warn('[Backend Poll] error:', e);
