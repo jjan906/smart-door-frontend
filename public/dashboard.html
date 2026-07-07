@@ -900,6 +900,18 @@ function setEsp32Status(status){
   if(dot){dot.classList.toggle('online',on);dot.classList.toggle('offline',!on);}
   if(txt){txt.textContent=on?'Online':'Offline';txt.style.color=on?'#34d399':'#fb7185';}
   setColor('card-esp-value',status,on?'text-emerald-400':'text-slate-400');
+
+  // ← TAMBAH DI SINI
+  if(!on){
+    const v=document.getElementById('card-voltage');
+    const c=document.getElementById('card-current');
+    const p=document.getElementById('card-power');
+    const s=document.getElementById('card-shunt');
+    if(v) v.textContent='—';
+    if(c) c.textContent='—';
+    if(p) p.textContent='—';
+    if(s) s.textContent='—';
+  }
 }
 
 function setMqttStatus(on){
