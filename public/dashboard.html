@@ -535,22 +535,40 @@ function loadLogsFromDB(){
   r.onerror=e=>console.error('[DB] loadLogs error',e.target.error);
 }
 
-function deleteLog(id){
+async function deleteLog(id, mongoId){
+  // Hapus dari IndexedDB
   if(!S.db) return;
   const tx=S.db.transaction(STORE_NAME,'readwrite');
   tx.objectStore(STORE_NAME).delete(id);
   tx.oncomplete=()=>loadLogsFromDB();
+
+  // Hapus dari MongoDB via backend
+  if(mongoId){
+    const base = apiBaseUrl();
+    try{
+      await fetch(base + '/api/access/' + mongoId, { method:'DELETE' });
+    } catch(e){
+      console.warn('[DB] delete from backend error:', e);
+    }
+  }
 }
 
-function clearAllLogs(){
+async function clearAllLogs(){
   if(!S.db) return;
+
+  // Hapus dari MongoDB via backend
+  const base = apiBaseUrl();
+  try{
+    await fetch(base + '/api/access/all', { method:'DELETE' });
+  } catch(e){
+    console.warn('[DB] clear all from backend error:', e);
+  }
+
+  // Hapus dari IndexedDB
   const tx=S.db.transaction(STORE_NAME,'readwrite');
   tx.objectStore(STORE_NAME).clear();
   tx.oncomplete=()=>{
     S.allLogs=[]; S.countTotal=S.countGranted=S.countDenied=0; S.currentPage=1;
-    // BUG-FIX-D: Clear activity chart state arrays so the line chart is also
-    // wiped when all logs are deleted. Previously only the donut + stat cards
-    // were reset; the line chart kept showing historical data indefinitely.
     S.chartLabels=[]; S.chartGranted=[]; S.chartDenied=[];
     if(S.activityChart){
       S.activityChart.data.labels=[];
@@ -558,10 +576,13 @@ function clearAllLogs(){
       S.activityChart.data.datasets[1].data=[];
       S.activityChart.update('active');
     }
-    renderTable(); updateStatCards(); updateDonut();
-    showToast('Semua data histori berhasil dihapus','success');
+    // Reset stat cards
+    document.getElementById('card-total-value').textContent = '0';
+    document.getElementById('card-granted-value').textContent = '0';
+    document.getElementById('card-denied-value').textContent = '0';
+    renderTable(); updateDonut();
+    showToast('Semua data berhasil dihapus dari dashboard dan database','success');
   };
-  tx.onerror=e=>console.error('[DB] clearAll error',e.target.error);
 }
 
 /* ── STATISTICS (FIX-2) ─────────────────────────────────────── */
@@ -669,7 +690,8 @@ async function pollBackend(){
             name: latest.name,
             status: latest.status,
             door_open: latest.door_open,
-            timestamp: latest.timestamp
+            timestamp: latest.timestamp,
+            mongo_id: latest._id    // ← tambah ini
           });
         }
       }
@@ -756,7 +778,8 @@ function processPayload(payload){
         rfid_uid:uid,
         user:name,
         access:access,
-        door_status:door_open ? "UNLOCKED":"LOCKED"
+        door_status:door_open ? "UNLOCKED":"LOCKED",
+        mongo_id: payload.mongo_id || ''   // ← tambah ini
     });
 
     pushChart(ts,access);
@@ -927,7 +950,7 @@ function renderTable(){
       <td><span class="badge ${ok?'badge-green':'badge-red'}">${ok?'✓':'✗'} ${esc(row.access||'—')}</span></td>
       <td><span class="badge ${ul?'badge-green':'badge-amber'}">${esc(row.door_status||'—')}</span></td>
       <td class="text-right pr-4">
-        <button onclick="deleteLog(${row.id})" class="text-slate-600 hover:text-rose-400 transition-colors p-1 rounded-md hover:bg-rose-400/10" title="Hapus record ini">
+        <button onclick="deleteLog(${row.id}, '${esc(row.mongo_id||'')}')" class="text-slate-600 ...
           <i data-lucide="trash-2" class="w-3.5 h-3.5"></i>
         </button>
       </td>
