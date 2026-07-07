@@ -324,6 +324,62 @@
           </div>
         </div>
 
+        <!-- INA219 SENSOR CARDS -->
+<div class="grid grid-cols-2 md:grid-cols-4 gap-4">
+  <!-- Voltage -->
+  <div class="glass-card rounded-2xl p-5 flex flex-col gap-3">
+    <div class="flex items-center justify-between">
+      <span class="text-xs font-semibold text-slate-400 uppercase tracking-wider">Tegangan</span>
+      <div class="w-8 h-8 rounded-lg bg-yellow-500/20 flex items-center justify-center">
+        <i data-lucide="zap" class="w-4 h-4 text-yellow-400"></i>
+      </div>
+    </div>
+    <div>
+      <div id="card-voltage" class="text-2xl font-bold font-mono text-yellow-400">—</div>
+      <div class="text-xs text-slate-500 mt-1">Volt (V)</div>
+    </div>
+  </div>
+  <!-- Current -->
+  <div class="glass-card rounded-2xl p-5 flex flex-col gap-3">
+    <div class="flex items-center justify-between">
+      <span class="text-xs font-semibold text-slate-400 uppercase tracking-wider">Arus</span>
+      <div class="w-8 h-8 rounded-lg bg-blue-500/20 flex items-center justify-center">
+        <i data-lucide="gauge" class="w-4 h-4 text-blue-400"></i>
+      </div>
+    </div>
+    <div>
+      <div id="card-current" class="text-2xl font-bold font-mono text-blue-400">—</div>
+      <div class="text-xs text-slate-500 mt-1">Miliampere (mA)</div>
+    </div>
+  </div>
+  <!-- Power -->
+  <div class="glass-card rounded-2xl p-5 flex flex-col gap-3">
+    <div class="flex items-center justify-between">
+      <span class="text-xs font-semibold text-slate-400 uppercase tracking-wider">Daya</span>
+      <div class="w-8 h-8 rounded-lg bg-emerald-500/20 flex items-center justify-center">
+        <i data-lucide="battery-charging" class="w-4 h-4 text-emerald-400"></i>
+      </div>
+    </div>
+    <div>
+      <div id="card-power" class="text-2xl font-bold font-mono text-emerald-400">—</div>
+      <div class="text-xs text-slate-500 mt-1">Miliwatt (mW)</div>
+    </div>
+  </div>
+  <!-- Shunt -->
+  <div class="glass-card rounded-2xl p-5 flex flex-col gap-3">
+    <div class="flex items-center justify-between">
+      <span class="text-xs font-semibold text-slate-400 uppercase tracking-wider">Shunt</span>
+      <div class="w-8 h-8 rounded-lg bg-violet-500/20 flex items-center justify-center">
+        <i data-lucide="activity" class="w-4 h-4 text-violet-400"></i>
+      </div>
+    </div>
+    <div>
+      <div id="card-shunt" class="text-2xl font-bold font-mono text-violet-400">—</div>
+      <div class="text-xs text-slate-500 mt-1">Milivolt (mV)</div>
+    </div>
+  </div>
+</div>
+
         <!-- CHARTS -->
         <div class="grid grid-cols-1 lg:grid-cols-3 gap-4">
           <!-- Activity Line -->
@@ -650,11 +706,12 @@ async function pollBackend(){
   const base = apiBaseUrl();
   try{
     // Ambil status pintu, status perangkat, log akses, dan statistik secara paralel
-    const [doorRes, deviceRes, accessRes, statsRes] = await Promise.allSettled([
-      fetch(base + '/api/door/status'),
-      fetch(base + '/api/device/status'),
-      fetch(base + '/api/access?limit=1'),
-      fetch(base + '/api/access/stats')
+    const [doorRes, deviceRes, accessRes, statsRes, sensorRes] = await Promise.allSettled([
+    fetch(base + '/api/door/status'),
+    fetch(base + '/api/device/status'),
+    fetch(base + '/api/access?limit=1'),
+    fetch(base + '/api/access/stats'),
+    fetch(base + '/api/sensor/latest')
     ]);
 
     // ESP32 dianggap online jika backend bisa dihubungi sama sekali
@@ -708,6 +765,19 @@ async function pollBackend(){
       document.getElementById('card-granted-value').textContent = stats.granted;
       document.getElementById('card-denied-value').textContent  = stats.denied;
       updateDonut();
+    }
+
+     // ← TAMBAH DI SINI
+    if(sensorRes.status==='fulfilled' && sensorRes.value.ok){
+      const sensor = await sensorRes.value.json();
+      const v = document.getElementById('card-voltage');
+      const c = document.getElementById('card-current');
+      const p = document.getElementById('card-power');
+      const s = document.getElementById('card-shunt');
+      if(v) v.textContent = sensor.voltage_V?.toFixed(2) ?? '—';
+      if(c) c.textContent = sensor.current_mA?.toFixed(1) ?? '—';
+      if(p) p.textContent = sensor.power_mW?.toFixed(1) ?? '—';
+      if(s) s.textContent = sensor.shunt_mV?.toFixed(2) ?? '—';
     }
 
   } catch(e){
