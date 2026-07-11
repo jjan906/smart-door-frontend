@@ -728,6 +728,7 @@ async function apiConnect(){
     document.getElementById('btn-door-open').disabled = false;
     document.getElementById('btn-door-close').disabled = false;
     expandDashboard();
+    ctrlPanelSetEnabled(true);  // ← TAMBAH INI
 
     const interval = Math.max(1, parseInt(document.getElementById('api-poll-interval').value,10) || 3) * 1000;
     pollBackend(); // langsung fetch sekali
@@ -751,6 +752,7 @@ function apiDisconnect(){
   document.getElementById('btn-door-open').disabled = true;
   document.getElementById('btn-door-close').disabled = true;
   collapseDashboard();
+  ctrlPanelSetEnabled(false);  // ← TAMBAH INI
   showToast('Monitoring dihentikan','info');
 }
 
@@ -846,16 +848,47 @@ if(sensorRes.status==='fulfilled' && sensorRes.value.ok){
   }
 }
 
+// GANTI fungsi sendDoorCommand yang lama dengan ini:
 async function sendDoorCommand(cmd){
   const base = apiBaseUrl();
-  try{
-    const res = await fetch(base + '/api/door/' + cmd, { method:'POST' });
-    if(!res.ok) throw new Error('HTTP ' + res.status);
-    const data = await res.json();
-    showToast(data.message || ('Perintah ' + cmd + ' terkirim'), 'success');
-  } catch(e){
-    showToast('Gagal kirim perintah: ' + e.message, 'error');
-  }
+  const res = await fetch(base + '/api/door/' + cmd, { method:'POST' });
+  if(!res.ok) throw new Error('HTTP ' + res.status);
+  const data = await res.json();
+  showToast(data.message || ('Perintah ' + cmd + ' terkirim'), 'success');
+}
+
+/* ── DOOR CONTROL PANEL ─────────────────────────────────────── */
+function ctrlDoor(cmd){
+  const btnOpen  = document.getElementById('ctrl-btn-open');
+  const btnClose = document.getElementById('ctrl-btn-close');
+  const fb       = document.getElementById('ctrl-feedback');
+
+  // Disable kedua tombol saat request berjalan
+  if(btnOpen)  btnOpen.disabled  = true;
+  if(btnClose) btnClose.disabled = true;
+  if(fb){ fb.textContent = `Mengirim perintah "${cmd}"…`; fb.classList.remove('hidden'); }
+
+  sendDoorCommand(cmd).then(()=>{
+    if(fb){ fb.textContent = `Perintah "${cmd}" berhasil dikirim ✓`; }
+    // Re-enable tombol setelah 1.5 detik
+    setTimeout(()=>{
+      ctrlPanelSetEnabled(true);
+      if(fb) fb.classList.add('hidden');
+    }, 1500);
+  }).catch(()=>{
+    if(fb){ fb.textContent = `Gagal mengirim perintah "${cmd}" ✗`; }
+    setTimeout(()=>{
+      ctrlPanelSetEnabled(true);
+      if(fb) fb.classList.add('hidden');
+    }, 2000);
+  });
+}
+
+function ctrlPanelSetEnabled(enabled){
+  const btnOpen  = document.getElementById('ctrl-btn-open');
+  const btnClose = document.getElementById('ctrl-btn-close');
+  if(btnOpen)  btnOpen.disabled  = !enabled;
+  if(btnClose) btnClose.disabled = !enabled;
 }
 
 /* ── PAYLOAD PROCESSOR (FIX-7) ──────────────────────────────── */
@@ -947,6 +980,15 @@ function updateDoorCard(status){
 
   const t=document.getElementById('card-door-time');
   if(t) t.textContent=new Date().toLocaleTimeString('id-ID');
+
+// Sinkron badge & tombol panel kontrol
+const badge = document.getElementById('ctrl-door-badge');
+if(badge){
+  badge.className = `badge ${ok ? 'badge-green' : 'badge-red'}`;
+  badge.innerHTML = `<i data-lucide="${ok ? 'lock-open' : 'lock'}" class="w-3 h-3"></i> ${status}`;
+}
+// Aktifkan tombol panel hanya saat backend terkoneksi
+ctrlPanelSetEnabled(S.isConnected);
 
   lucide.createIcons(); // FIX-8: no invalid options
 }
@@ -1280,6 +1322,7 @@ function toggleDemoMode(){
 
   setMqttStatus(true); setEsp32Status('ONLINE');
   expandDashboard();
+  ctrlPanelSetEnabled(true);  // ← tambah ini agar tombol aktif di Demo Mode
   document.getElementById('btn-connect').disabled=true;
   document.getElementById('btn-disconnect').disabled=false;
 
