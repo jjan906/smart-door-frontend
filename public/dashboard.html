@@ -326,6 +326,56 @@
           </div>
         </div>
 
+        <!-- DOOR CONTROL PANEL -->
+<div class="glass-card rounded-2xl p-6">
+  <div class="flex items-center gap-3 mb-5">
+    <div class="w-8 h-8 rounded-lg bg-blue-500/20 flex items-center justify-center flex-shrink-0">
+      <i data-lucide="door-open" class="w-4 h-4 text-blue-400"></i>
+    </div>
+    <div>
+      <h3 class="text-white font-semibold text-sm">Kontrol Pintu</h3>
+      <p class="text-slate-400 text-xs mt-0.5">Kirim perintah buka / tutup ke ESP32 via Backend API</p>
+    </div>
+    <!-- Live status badge -->
+    <div class="ml-auto">
+      <span id="ctrl-door-badge" class="badge badge-red">
+        <i data-lucide="lock" class="w-3 h-3"></i> LOCKED
+      </span>
+    </div>
+  </div>
+
+  <div class="flex flex-col sm:flex-row gap-4">
+    <!-- Buka Pintu -->
+    <button id="ctrl-btn-open"
+      onclick="ctrlDoor('open')"
+      class="btn flex-1 justify-center py-4 text-base font-bold
+             bg-emerald-500/15 text-emerald-400 border border-emerald-500/35
+             hover:bg-emerald-500/28 transition-all duration-200
+             disabled:opacity-40 disabled:cursor-not-allowed"
+      disabled>
+      <i data-lucide="lock-open" class="w-5 h-5"></i>
+      Buka Pintu
+    </button>
+
+    <!-- Tutup Pintu -->
+    <button id="ctrl-btn-close"
+      onclick="ctrlDoor('close')"
+      class="btn flex-1 justify-center py-4 text-base font-bold
+             bg-rose-500/15 text-rose-400 border border-rose-500/35
+             hover:bg-rose-500/28 transition-all duration-200
+             disabled:opacity-40 disabled:cursor-not-allowed"
+      disabled>
+      <i data-lucide="lock" class="w-5 h-5"></i>
+      Tutup Pintu
+    </button>
+  </div>
+
+  <!-- Feedback -->
+  <div id="ctrl-feedback" class="mt-3 text-xs text-slate-500 font-mono text-center hidden">
+    Menunggu respons backend…
+  </div>
+</div>
+
         <!-- INA219 SENSOR CARDS -->
 <div class="grid grid-cols-2 md:grid-cols-4 gap-4">
   <!-- Voltage -->
