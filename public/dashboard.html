@@ -812,8 +812,8 @@ async function pollBackend(){
       if(Array.isArray(logs) && logs.length>0){
         const latest = logs[0];
         console.log('[TS DEBUG]', JSON.stringify(latest.timestamp), typeof latest.timestamp);
-        if(latest.timestamp !== _lastAccessTimestamp){
-          _lastAccessTimestamp = latest.timestamp;
+        if(latest.received_at !== _lastAccessTimestamp){
+  _lastAccessTimestamp = latest.received_at;
           processPayload({
             device_id: latest.device_id,
             uid: latest.uid,
