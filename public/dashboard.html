@@ -583,11 +583,29 @@ function todayLocal(){
 }
 
 // FIX-3: normalize any incoming timestamp to "YYYY-MM-DD HH:mm:ss"
+// GANTI fungsi normalizeTs() yang lama:
 function normalizeTs(ts){
   if(!ts) return nowTimestamp();
+
+  // Sudah format "YYYY-MM-DD HH:mm:ss" → langsung pakai
   if(/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/.test(ts)) return ts;
-  const d=new Date(ts);
+
+  // Unix epoch detik (10 digit)
+  if(/^\d{10}$/.test(String(ts))){
+    const d = new Date(Number(ts) * 1000);
+    if(!isNaN(d.getTime())) return `${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`;
+  }
+
+  // Unix epoch milidetik (13 digit)
+  if(/^\d{13}$/.test(String(ts))){
+    const d = new Date(Number(ts));
+    if(!isNaN(d.getTime())) return `${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`;
+  }
+
+  // ISO 8601 / format lain
+  const d = new Date(ts);
   if(!isNaN(d.getTime())) return `${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`;
+
   return nowTimestamp();
 }
 
@@ -801,7 +819,15 @@ async function pollBackend(){
             name: latest.name,
             status: latest.status,
             door_open: latest.door_open,
-            timestamp: latest.timestamp,
+            timestamp: (() => {
+  const ts = latest.timestamp;
+  if(!ts) return null;
+  // Jika berupa angka atau string angka 10 digit → Unix detik
+  if(/^\d{10}$/.test(String(ts))) return new Date(Number(ts) * 1000).toISOString();
+  // Jika 13 digit → Unix milidetik
+  if(/^\d{13}$/.test(String(ts))) return new Date(Number(ts)).toISOString();
+  return ts; // ISO string atau format lain → biarkan normalizeTs() handle
+})(),
             mongo_id: latest._id    // ← tambah ini
           });
         }
