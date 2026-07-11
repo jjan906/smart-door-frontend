@@ -820,15 +820,7 @@ async function pollBackend(){
             name: latest.name,
             status: latest.status,
             door_open: latest.door_open,
-            timestamp: (() => {
-  const ts = latest.timestamp;
-  if(!ts) return null;
-  // Jika berupa angka atau string angka 10 digit → Unix detik
-  if(/^\d{10}$/.test(String(ts))) return new Date(Number(ts) * 1000).toISOString();
-  // Jika 13 digit → Unix milidetik
-  if(/^\d{13}$/.test(String(ts))) return new Date(Number(ts)).toISOString();
-  return ts; // ISO string atau format lain → biarkan normalizeTs() handle
-})(),
+            timestamp: latest.received_at || null,
             mongo_id: latest._id    // ← tambah ini
           });
         }
