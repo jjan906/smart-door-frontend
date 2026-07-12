@@ -112,10 +112,22 @@
     .show-pass-btn{position:absolute;right:12px;top:50%;transform:translateY(-50%);background:none;border:none;cursor:pointer;color:#64748b;padding:4px;line-height:0;transition:color .2s}
     .show-pass-btn:hover{color:#94a3b8}
 
+    /* ── NAV TABS ── */
+    .nav-tab{display:inline-flex;align-items:center;gap:6px;padding:7px 14px;border-radius:8px;font-size:12px;font-weight:600;cursor:pointer;transition:all .2s;color:#64748b;border:1px solid transparent;white-space:nowrap}
+    .nav-tab:hover{color:#94a3b8;background:rgba(255,255,255,.05)}
+    .nav-tab.active{color:#e2e8f0;background:rgba(59,130,246,.15);border-color:rgba(59,130,246,.3)}
+
+    /* ── SETTINGS PAGE ── */
+    .settings-section{border:1px solid rgba(59,130,246,.1);border-radius:14px;padding:20px;margin-bottom:0}
+    .settings-label{display:block;font-size:11px;font-weight:600;text-transform:uppercase;letter-spacing:.07em;color:#64748b;margin-bottom:8px}
+    .info-row{display:flex;align-items:center;justify-content:space-between;padding:10px 0;border-bottom:1px solid rgba(59,130,246,.06)}
+    .info-row:last-child{border-bottom:none;padding-bottom:0}
+
     @media(max-width:640px){
       .data-table th:nth-child(2),.data-table td:nth-child(2){display:none}
       #clock-date{display:none}
       .pill-label{display:none}
+      .nav-tab span{display:none}
     }
     .font-mono{font-family:'JetBrains Mono',monospace!important}
   </style>
@@ -228,6 +240,18 @@
             <p class="text-slate-400 text-[10px] sm:text-xs mt-0.5 font-mono tracking-widest uppercase hidden sm:block">Smart Door IoT Monitoring System</p>
           </div>
         </div>
+        <!-- Nav Tabs (hanya tampil saat sudah login) -->
+        <div id="nav-tabs" class="hidden items-center gap-1 flex-shrink-0">
+          <button onclick="switchTab('dashboard')" id="tab-dashboard" class="nav-tab active">
+            <i data-lucide="layout-dashboard" class="w-3.5 h-3.5"></i>
+            <span>Dashboard</span>
+          </button>
+          <button onclick="switchTab('settings')" id="tab-settings" class="nav-tab">
+            <i data-lucide="settings" class="w-3.5 h-3.5"></i>
+            <span>Konfigurasi</span>
+          </button>
+        </div>
+
         <!-- Indicators + Clock + User -->
         <div class="flex items-center gap-2 sm:gap-3 flex-shrink-0">
           <div class="glass rounded-full px-2.5 sm:px-4 py-1.5 sm:py-2 flex items-center gap-1.5 sm:gap-2">
@@ -616,6 +640,182 @@
       </div>
     </section>
 
+    <!-- ═══════════════════════════════════════════════════
+         HALAMAN KONFIGURASI SISTEM
+    ════════════════════════════════════════════════════ -->
+    <section id="settings-page" style="display:none" class="flex flex-col gap-6">
+
+      <div class="flex items-center gap-3">
+        <div class="w-8 h-8 rounded-lg bg-violet-500/20 flex items-center justify-center flex-shrink-0">
+          <i data-lucide="settings" class="w-4 h-4 text-violet-400"></i>
+        </div>
+        <div>
+          <h2 class="text-white font-semibold text-base">Konfigurasi Sistem</h2>
+          <p class="text-slate-400 text-xs mt-0.5">Pengaturan koneksi, polling, dan informasi sistem</p>
+        </div>
+      </div>
+
+      <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+
+        <!-- Konfigurasi Koneksi Backend -->
+        <div class="glass-card rounded-2xl p-6 flex flex-col gap-5">
+          <div class="flex items-center gap-2 mb-1">
+            <i data-lucide="server" class="w-4 h-4 text-blue-400"></i>
+            <h3 class="text-white font-semibold text-sm">Koneksi Backend</h3>
+          </div>
+
+          <div>
+            <label class="settings-label">Backend URL</label>
+            <input id="cfg-backend-url" type="text" class="glass-input w-full rounded-xl px-4 py-2.5 text-sm font-mono"
+              placeholder="https://nama-app.up.railway.app" />
+          </div>
+
+          <div>
+            <label class="settings-label">Polling Interval (detik)</label>
+            <div class="flex items-center gap-3">
+              <input id="cfg-poll-interval" type="number" min="1" max="60"
+                class="glass-input w-32 rounded-xl px-4 py-2.5 text-sm font-mono" />
+              <span class="text-xs text-slate-500">Rekomendasi: 1–5 detik</span>
+            </div>
+          </div>
+
+          <div class="flex gap-3 mt-1">
+            <button onclick="saveConnectionConfig()" class="btn btn-primary">
+              <i data-lucide="save" class="w-4 h-4"></i> Simpan & Terapkan
+            </button>
+            <button onclick="resetConnectionConfig()" class="btn btn-ghost">
+              <i data-lucide="rotate-ccw" class="w-4 h-4"></i> Reset Default
+            </button>
+          </div>
+        </div>
+
+        <!-- Informasi MQTT Broker -->
+        <div class="glass-card rounded-2xl p-6 flex flex-col gap-4">
+          <div class="flex items-center gap-2 mb-1">
+            <i data-lucide="radio" class="w-4 h-4 text-amber-400"></i>
+            <h3 class="text-white font-semibold text-sm">Informasi MQTT Broker</h3>
+          </div>
+
+          <div class="settings-section bg-transparent p-0 border-0 flex flex-col">
+            <div class="info-row">
+              <span class="text-xs text-slate-400">Broker Host</span>
+              <span class="text-xs font-mono text-amber-300">45ed91ba68e640d880f44148cb38bae6.s1.eu.hivemq.cloud</span>
+            </div>
+            <div class="info-row">
+              <span class="text-xs text-slate-400">Port</span>
+              <span class="text-xs font-mono text-amber-300">8883 (TLS)</span>
+            </div>
+            <div class="info-row">
+              <span class="text-xs text-slate-400">Protocol</span>
+              <span class="text-xs font-mono text-amber-300">MQTT over TLS</span>
+            </div>
+            <div class="info-row">
+              <span class="text-xs text-slate-400">Topic Sensor</span>
+              <span class="text-xs font-mono text-violet-400">smartdoor/sensor</span>
+            </div>
+            <div class="info-row">
+              <span class="text-xs text-slate-400">Topic Akses</span>
+              <span class="text-xs font-mono text-violet-400">smartdoor/access</span>
+            </div>
+            <div class="info-row">
+              <span class="text-xs text-slate-400">Topic Status</span>
+              <span class="text-xs font-mono text-violet-400">smartdoor/status</span>
+            </div>
+            <div class="info-row">
+              <span class="text-xs text-slate-400">Cmd Pintu</span>
+              <span class="text-xs font-mono text-emerald-400">smartdoor/cmd/door</span>
+            </div>
+            <div class="info-row">
+              <span class="text-xs text-slate-400">Cmd Buzzer</span>
+              <span class="text-xs font-mono text-emerald-400">smartdoor/cmd/buzzer</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- Ganti Password Admin -->
+        <div class="glass-card rounded-2xl p-6 flex flex-col gap-5">
+          <div class="flex items-center gap-2 mb-1">
+            <i data-lucide="key-round" class="w-4 h-4 text-rose-400"></i>
+            <h3 class="text-white font-semibold text-sm">Ganti Password Admin</h3>
+          </div>
+
+          <div>
+            <label class="settings-label">Password Lama</label>
+            <input id="cfg-old-pass" type="password" class="glass-input w-full rounded-xl px-4 py-2.5 text-sm"
+              placeholder="Masukkan password lama" />
+          </div>
+          <div>
+            <label class="settings-label">Password Baru</label>
+            <input id="cfg-new-pass" type="password" class="glass-input w-full rounded-xl px-4 py-2.5 text-sm"
+              placeholder="Minimal 6 karakter" />
+          </div>
+          <div>
+            <label class="settings-label">Konfirmasi Password Baru</label>
+            <input id="cfg-confirm-pass" type="password" class="glass-input w-full rounded-xl px-4 py-2.5 text-sm"
+              placeholder="Ulangi password baru" />
+          </div>
+          <div id="pass-change-msg" class="hidden text-xs px-3 py-2 rounded-lg"></div>
+          <button onclick="changePassword()" class="btn btn-danger w-fit">
+            <i data-lucide="shield" class="w-4 h-4"></i> Ganti Password
+          </button>
+        </div>
+
+        <!-- Informasi Sistem -->
+        <div class="glass-card rounded-2xl p-6 flex flex-col gap-4">
+          <div class="flex items-center gap-2 mb-1">
+            <i data-lucide="info" class="w-4 h-4 text-slate-400"></i>
+            <h3 class="text-white font-semibold text-sm">Informasi Sistem</h3>
+          </div>
+
+          <div class="flex flex-col">
+            <div class="info-row">
+              <span class="text-xs text-slate-400">Aplikasi</span>
+              <span class="text-xs font-mono text-slate-300">AccessGuard v1.2</span>
+            </div>
+            <div class="info-row">
+              <span class="text-xs text-slate-400">Mata Kuliah</span>
+              <span class="text-xs text-slate-300">Pemrograman IoT 2026</span>
+            </div>
+            <div class="info-row">
+              <span class="text-xs text-slate-400">Institusi</span>
+              <span class="text-xs text-slate-300">Institut Teknologi PLN</span>
+            </div>
+            <div class="info-row">
+              <span class="text-xs text-slate-400">Database</span>
+              <span class="text-xs font-mono text-slate-300">MongoDB Atlas</span>
+            </div>
+            <div class="info-row">
+              <span class="text-xs text-slate-400">Backend</span>
+              <span class="text-xs font-mono text-slate-300">Go + Fiber (Railway)</span>
+            </div>
+            <div class="info-row">
+              <span class="text-xs text-slate-400">Frontend</span>
+              <span class="text-xs font-mono text-slate-300">Next.js (Vercel)</span>
+            </div>
+            <div class="info-row">
+              <span class="text-xs text-slate-400">User Login</span>
+              <span id="cfg-current-user" class="text-xs font-mono text-blue-400">—</span>
+            </div>
+            <div class="info-row">
+              <span class="text-xs text-slate-400">Status Backend</span>
+              <span id="cfg-backend-status" class="text-xs font-mono text-slate-500">Belum terhubung</span>
+            </div>
+          </div>
+
+          <!-- Aksi sistem -->
+          <div class="flex gap-3 flex-wrap mt-2">
+            <button onclick="exportCSV()" class="btn btn-success" style="font-size:12px;padding:7px 12px">
+              <i data-lucide="download" class="w-3.5 h-3.5"></i> Export CSV
+            </button>
+            <button onclick="openModal()" class="btn btn-danger" style="font-size:12px;padding:7px 12px">
+              <i data-lucide="trash-2" class="w-3.5 h-3.5"></i> Hapus Semua Log
+            </button>
+          </div>
+        </div>
+
+      </div>
+    </section>
+
     <footer class="text-center pb-4">
       <p class="text-slate-700 text-xs font-mono">AccessGuard v1.2 &middot; Institut Teknologi PLN &middot; Pemrograman IoT 2026</p>
     </footer>
@@ -729,8 +929,25 @@ function showLoginError(msg){
 function showApp(username){
   document.getElementById('login-screen').classList.add('hidden');
   document.getElementById('app-shell').style.display = '';
+
+  // Tampilkan nav tabs
+  const navTabs = document.getElementById('nav-tabs');
+  if(navTabs) navTabs.classList.replace('hidden','flex');
+
   const hdr = document.getElementById('header-username');
   if(hdr) hdr.textContent = username;
+
+  // Load config tersimpan ke field utama
+  const cfg = loadConfig();
+  if(cfg.backendUrl){
+    const mainUrl = document.getElementById('api-base-url');
+    if(mainUrl) mainUrl.value = cfg.backendUrl;
+  }
+  if(cfg.pollInterval){
+    const mainInt = document.getElementById('api-poll-interval');
+    if(mainInt) mainInt.value = cfg.pollInterval;
+  }
+
   lucide.createIcons();
 }
 
@@ -745,6 +962,14 @@ function doLogout(){
   // Reset UI
   document.getElementById('app-shell').style.display = 'none';
   document.getElementById('login-screen').classList.remove('hidden');
+
+  // Sembunyikan nav tabs & reset ke tab dashboard
+  const navTabs = document.getElementById('nav-tabs');
+  if(navTabs) navTabs.classList.replace('flex','hidden');
+  document.getElementById('settings-page').style.display = 'none';
+  document.querySelectorAll('.nav-tab').forEach(t=>t.classList.remove('active'));
+  const dt = document.getElementById('tab-dashboard');
+  if(dt) dt.classList.add('active');
   document.getElementById('login-password').value = '';
   document.getElementById('login-error').style.display = 'none';
   document.getElementById('login-btn').disabled = false;
@@ -1526,6 +1751,160 @@ function resetDemoBtn(){
     btn.innerHTML='<i data-lucide="test-tube" class="w-4 h-4"></i><span class="hidden sm:inline">Demo Mode</span>';
   }
   lucide.createIcons();
+}
+
+/* ── TAB SWITCHING ───────────────────────────────────────────── */
+function switchTab(tab){
+  const isDash = tab === 'dashboard';
+
+  // Toggle main sections
+  const mqttForm = document.getElementById('mqtt-form-section');
+  const dashSec  = document.getElementById('dashboard-section');
+  const settSec  = document.getElementById('settings-page');
+
+  if(isDash){
+    // Tampilkan dashboard (form atau dashboard tergantung state koneksi)
+    settSec.style.display = 'none';
+    if(S.isConnected){
+      if(mqttForm) mqttForm.className='collapse-section section-hidden', mqttForm.style.maxHeight='0';
+      if(dashSec)  dashSec.className='collapse-section section-visible', dashSec.style.maxHeight='12000px';
+    } else {
+      if(mqttForm) mqttForm.className='collapse-section section-visible', mqttForm.style.maxHeight='1000px';
+      if(dashSec)  dashSec.className='collapse-section section-hidden', dashSec.style.maxHeight='0';
+    }
+  } else {
+    // Tampilkan settings, sembunyikan dashboard sections
+    if(mqttForm) mqttForm.className='collapse-section section-hidden', mqttForm.style.maxHeight='0';
+    if(dashSec)  dashSec.className='collapse-section section-hidden', dashSec.style.maxHeight='0';
+    settSec.style.display = 'flex';
+    loadSettingsPage();
+  }
+
+  // Update tab active state
+  document.querySelectorAll('.nav-tab').forEach(t => t.classList.remove('active'));
+  const activeTab = document.getElementById('tab-' + tab);
+  if(activeTab) activeTab.classList.add('active');
+}
+
+/* ── SETTINGS PAGE ───────────────────────────────────────────── */
+const CFG_KEY = 'ag_config';
+
+function loadConfig(){
+  try{ return JSON.parse(localStorage.getItem(CFG_KEY)) || {}; } catch{ return {}; }
+}
+
+function saveConfig(obj){
+  const current = loadConfig();
+  localStorage.setItem(CFG_KEY, JSON.stringify({...current, ...obj}));
+}
+
+function loadSettingsPage(){
+  const cfg = loadConfig();
+
+  // Isi field dari localStorage / fallback ke nilai saat ini
+  const urlEl = document.getElementById('cfg-backend-url');
+  const intEl = document.getElementById('cfg-poll-interval');
+  if(urlEl) urlEl.value = cfg.backendUrl || apiBaseUrl() || 'https://smart-door-backend-production.up.railway.app';
+  if(intEl) intEl.value = cfg.pollInterval || document.getElementById('api-poll-interval')?.value || '1';
+
+  // Info sistem
+  const userEl = document.getElementById('cfg-current-user');
+  if(userEl) userEl.textContent = getUser() || '—';
+
+  const statusEl = document.getElementById('cfg-backend-status');
+  if(statusEl){
+    statusEl.textContent = S.isConnected ? 'Terhubung ✓' : 'Belum terhubung';
+    statusEl.style.color = S.isConnected ? '#34d399' : '#64748b';
+  }
+
+  lucide.createIcons();
+}
+
+function saveConnectionConfig(){
+  const urlEl = document.getElementById('cfg-backend-url');
+  const intEl = document.getElementById('cfg-poll-interval');
+
+  const url      = urlEl?.value?.trim().replace(/\/$/,'');
+  const interval = parseInt(intEl?.value, 10) || 1;
+
+  if(!url){ showToast('Backend URL tidak boleh kosong','error'); return; }
+  if(interval < 1 || interval > 60){ showToast('Interval harus antara 1–60 detik','error'); return; }
+
+  // Simpan ke localStorage
+  saveConfig({ backendUrl: url, pollInterval: interval });
+
+  // Terapkan ke field utama di form koneksi
+  const mainUrl = document.getElementById('api-base-url');
+  const mainInt = document.getElementById('api-poll-interval');
+  if(mainUrl) mainUrl.value = url;
+  if(mainInt) mainInt.value = interval;
+
+  // Kalau sedang polling, restart dengan interval baru
+  if(_apiPollTimer){
+    clearInterval(_apiPollTimer);
+    _apiPollTimer = setInterval(pollBackend, interval * 1000);
+    showToast(`Konfigurasi disimpan & polling diperbarui ke ${interval}s`, 'success');
+  } else {
+    showToast('Konfigurasi disimpan','success');
+  }
+}
+
+function resetConnectionConfig(){
+  const defaultUrl = 'https://smart-door-backend-production.up.railway.app';
+  const defaultInt = 1;
+
+  document.getElementById('cfg-backend-url').value  = defaultUrl;
+  document.getElementById('cfg-poll-interval').value = defaultInt;
+
+  saveConfig({ backendUrl: defaultUrl, pollInterval: defaultInt });
+
+  const mainUrl = document.getElementById('api-base-url');
+  const mainInt = document.getElementById('api-poll-interval');
+  if(mainUrl) mainUrl.value = defaultUrl;
+  if(mainInt) mainInt.value = defaultInt;
+
+  showToast('Konfigurasi direset ke default','info');
+}
+
+async function changePassword(){
+  const oldPass  = document.getElementById('cfg-old-pass')?.value;
+  const newPass  = document.getElementById('cfg-new-pass')?.value;
+  const confPass = document.getElementById('cfg-confirm-pass')?.value;
+  const msgEl    = document.getElementById('pass-change-msg');
+
+  const showMsg = (text, ok) => {
+    if(!msgEl) return;
+    msgEl.textContent = text;
+    msgEl.className = `text-xs px-3 py-2 rounded-lg ${ok
+      ? 'bg-emerald-500/10 border border-emerald-500/30 text-emerald-400'
+      : 'bg-rose-500/10 border border-rose-500/30 text-rose-400'}`;
+    msgEl.classList.remove('hidden');
+    setTimeout(()=>msgEl.classList.add('hidden'), 4000);
+  };
+
+  if(!oldPass || !newPass || !confPass){ showMsg('Semua field wajib diisi','error'); return; }
+  if(newPass.length < 6){ showMsg('Password baru minimal 6 karakter', false); return; }
+  if(newPass !== confPass){ showMsg('Konfirmasi password tidak cocok', false); return; }
+
+  try{
+    const base = apiBaseUrl();
+    const res = await fetch(base + '/api/auth/change-password', {
+      method: 'POST',
+      headers: authHeaders(),
+      body: JSON.stringify({ old_password: oldPass, new_password: newPass })
+    });
+    const data = await res.json();
+    if(!res.ok) throw new Error(data.error || 'Gagal ganti password');
+
+    showMsg('Password berhasil diubah ✓', true);
+    document.getElementById('cfg-old-pass').value  = '';
+    document.getElementById('cfg-new-pass').value  = '';
+    document.getElementById('cfg-confirm-pass').value = '';
+    showToast('Password berhasil diubah, silakan login ulang','success');
+    setTimeout(doLogout, 2000);
+  } catch(e){
+    showMsg(e.message, false);
+  }
 }
 
 /* ── INIT ────────────────────────────────────────────────────── */
