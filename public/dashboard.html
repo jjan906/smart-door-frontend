@@ -4,12 +4,10 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>AccessGuard — Smart Door IoT Dashboard</title>
-  <!-- TAMBAH DI SINI -->
   <link rel="icon" type="image/png" href="/favicon.png">
   <script src="https://cdn.tailwindcss.com"></script>
   <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.3/dist/chart.umd.min.js"></script>
   <script src="https://unpkg.com/lucide@latest/dist/umd/lucide.js"></script>
-  <!-- paho-mqtt dihapus: dashboard ini fetch via REST API ke Backend Go, bukan MQTT langsung -->
   <script>
     tailwind.config = {
       darkMode: 'class',
@@ -27,13 +25,13 @@
     ::-webkit-scrollbar-thumb{background:#1c2640;border-radius:3px}
     ::-webkit-scrollbar-thumb:hover{background:#3b82f6}
 
-    /* FIX-15: keyframes defined here, not relying on Tailwind CDN injection */
     @keyframes slideUp{from{opacity:0;transform:translateY(18px)}to{opacity:1;transform:translateY(0)}}
     @keyframes fadeIn{from{opacity:0}to{opacity:1}}
-    /* FIX-15: scaleY animation — no perspective parent required */
     @keyframes valueFlip{0%{transform:scaleY(0);opacity:0}65%{transform:scaleY(1.06);opacity:1}100%{transform:scaleY(1);opacity:1}}
     @keyframes statusPulse{0%,100%{box-shadow:0 0 0 3px rgba(52,211,153,.2)}50%{box-shadow:0 0 0 7px rgba(52,211,153,.04)}}
     @keyframes rowIn{from{background:rgba(59,130,246,.14)}to{background:transparent}}
+    @keyframes loginIn{from{opacity:0;transform:translateY(24px) scale(.97)}to{opacity:1;transform:translateY(0) scale(1)}}
+    @keyframes shake{0%,100%{transform:translateX(0)}20%,60%{transform:translateX(-6px)}40%,80%{transform:translateX(6px)}}
 
     .glass{background:rgba(15,22,41,.72);backdrop-filter:blur(16px) saturate(180%);-webkit-backdrop-filter:blur(16px) saturate(180%);border:1px solid rgba(59,130,246,.1)}
     .glass-card{background:rgba(15,22,41,.85);backdrop-filter:blur(20px);-webkit-backdrop-filter:blur(20px);border:1px solid rgba(59,130,246,.12);transition:border-color .3s,transform .2s,box-shadow .3s}
@@ -41,6 +39,7 @@
     .glass-input{background:rgba(10,15,30,.8);border:1px solid rgba(59,130,246,.2);color:#e2e8f0;transition:border-color .25s,box-shadow .25s}
     .glass-input:focus{outline:none;border-color:rgba(59,130,246,.6);box-shadow:0 0 0 3px rgba(59,130,246,.1)}
     .glass-input::placeholder{color:rgba(148,163,184,.45)}
+    .glass-input.error{border-color:rgba(251,113,133,.6);box-shadow:0 0 0 3px rgba(251,113,133,.1)}
 
     .bg-mesh{position:fixed;inset:0;z-index:-1;pointer-events:none}
     .bg-mesh::before{content:'';position:absolute;inset:0;background:radial-gradient(ellipse 80% 60% at 20% 10%,rgba(59,130,246,.07) 0%,transparent 60%),radial-gradient(ellipse 60% 50% at 80% 80%,rgba(139,92,246,.05) 0%,transparent 60%)}
@@ -50,7 +49,6 @@
     .status-dot.online{background:#34d399;box-shadow:0 0 0 3px rgba(52,211,153,.2);animation:statusPulse 2.2s ease-in-out infinite}
     .status-dot.offline{background:#fb7185;box-shadow:0 0 0 3px rgba(251,113,133,.18);animation:none}
 
-    /* FIX-15: uses scaleY, no perspective needed */
     .value-update{animation:valueFlip .38s cubic-bezier(.34,1.56,.64,1) forwards;transform-origin:top center;display:inline-block}
 
     .badge{display:inline-flex;align-items:center;gap:4px;padding:3px 10px;border-radius:9999px;font-size:11px;font-weight:600;letter-spacing:.05em;text-transform:uppercase;white-space:nowrap}
@@ -79,7 +77,6 @@
     .btn-amber:hover:not(:disabled){background:rgba(251,191,36,.22)}
     .btn:disabled{opacity:.45;cursor:not-allowed}
 
-    /* FIX-13: overflow hidden only when collapsed; visible when shown */
     .collapse-section{transition:max-height .52s cubic-bezier(.4,0,.2,1),opacity .4s ease}
     .section-hidden{max-height:0!important;opacity:0;pointer-events:none;overflow:hidden}
     .section-visible{opacity:1;overflow:visible}
@@ -105,6 +102,16 @@
 
     .demo-active{background:rgba(251,191,36,.18)!important;color:#fbbf24!important;border-color:rgba(251,191,36,.45)!important;box-shadow:0 0 12px rgba(251,191,36,.2)}
 
+    /* ── LOGIN SCREEN ── */
+    #login-screen{position:fixed;inset:0;z-index:8000;display:flex;align-items:center;justify-content:center;background:#050812}
+    #login-screen.hidden{display:none}
+    .login-card{animation:loginIn .45s cubic-bezier(.34,1.56,.64,1) forwards;background:rgba(15,22,41,.92);backdrop-filter:blur(24px);border:1px solid rgba(59,130,246,.18);border-radius:20px;padding:40px;width:100%;max-width:400px;box-shadow:0 30px 80px rgba(0,0,0,.6),0 0 40px rgba(59,130,246,.06)}
+    .login-card.shake{animation:shake .35s ease}
+    .login-divider{height:1px;background:linear-gradient(90deg,transparent,rgba(59,130,246,.2),transparent);margin:24px 0}
+    #login-error{display:none;background:rgba(251,113,133,.1);border:1px solid rgba(251,113,133,.3);color:#fb7185;padding:10px 14px;border-radius:10px;font-size:13px;margin-bottom:16px}
+    .show-pass-btn{position:absolute;right:12px;top:50%;transform:translateY(-50%);background:none;border:none;cursor:pointer;color:#64748b;padding:4px;line-height:0;transition:color .2s}
+    .show-pass-btn:hover{color:#94a3b8}
+
     @media(max-width:640px){
       .data-table th:nth-child(2),.data-table td:nth-child(2){display:none}
       #clock-date{display:none}
@@ -119,7 +126,65 @@
 <div class="grid-lines"></div>
 <div id="toast-container" aria-live="polite"></div>
 
-<!-- MODAL -->
+<!-- ═══════════════════════════════════════════════════════════
+     LOGIN SCREEN
+════════════════════════════════════════════════════════════ -->
+<div id="login-screen">
+  <div class="login-card" id="login-card">
+    <!-- Brand -->
+    <div class="flex flex-col items-center gap-3 mb-8">
+      <div class="w-14 h-14 rounded-2xl bg-gradient-to-br from-blue-500 to-violet-600 flex items-center justify-center shadow-lg shadow-blue-500/30">
+        <i data-lucide="shield-check" class="w-7 h-7 text-white"></i>
+      </div>
+      <div class="text-center">
+        <h1 class="text-white font-bold text-2xl tracking-tight">AccessGuard</h1>
+        <p class="text-slate-400 text-xs mt-1 font-mono tracking-widest uppercase">Smart Door IoT System</p>
+      </div>
+    </div>
+
+    <!-- Error alert -->
+    <div id="login-error" role="alert">
+      <span id="login-error-text">Username atau password salah.</span>
+    </div>
+
+    <!-- Form -->
+    <div class="flex flex-col gap-4">
+      <div>
+        <label class="block text-xs font-semibold text-slate-400 uppercase tracking-wider mb-2">Username</label>
+        <div class="relative">
+          <input id="login-username" type="text" autocomplete="username"
+            class="glass-input w-full rounded-xl px-4 py-3 text-sm pl-10"
+            placeholder="Masukkan username" />
+          <i data-lucide="user" class="w-4 h-4 text-slate-500 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none"></i>
+        </div>
+      </div>
+      <div>
+        <label class="block text-xs font-semibold text-slate-400 uppercase tracking-wider mb-2">Password</label>
+        <div class="relative">
+          <input id="login-password" type="password" autocomplete="current-password"
+            class="glass-input w-full rounded-xl px-4 py-3 text-sm pl-10 pr-10"
+            placeholder="Masukkan password" />
+          <i data-lucide="lock" class="w-4 h-4 text-slate-500 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none"></i>
+          <button type="button" class="show-pass-btn" onclick="togglePassword()" id="show-pass-btn" aria-label="Tampilkan password">
+            <i data-lucide="eye" id="show-pass-icon" class="w-4 h-4"></i>
+          </button>
+        </div>
+      </div>
+
+      <button id="login-btn" onclick="doLogin()" class="btn btn-primary w-full justify-center py-3 text-sm mt-2">
+        <i data-lucide="log-in" class="w-4 h-4"></i>
+        <span id="login-btn-text">Masuk</span>
+      </button>
+    </div>
+
+    <div class="login-divider"></div>
+    <p class="text-center text-xs text-slate-600 font-mono">Institut Teknologi PLN · Pemrograman IoT 2026</p>
+  </div>
+</div>
+
+<!-- ═══════════════════════════════════════════════════════════
+     CONFIRM MODAL
+════════════════════════════════════════════════════════════ -->
 <div id="confirm-modal" class="modal-overlay" role="dialog" aria-modal="true">
   <div class="modal-box">
     <div class="flex items-center gap-3 mb-4">
@@ -132,7 +197,7 @@
       </div>
     </div>
     <p class="text-slate-300 text-sm mb-6 leading-relaxed">
-      Seluruh histori akses akan dihapus permanen dari IndexedDB browser ini.
+      Seluruh histori akses akan dihapus permanen dari database dan IndexedDB.
       Lakukan export CSV terlebih dahulu jika dibutuhkan sebagai backup.
     </p>
     <div class="flex gap-3 justify-end">
@@ -144,7 +209,10 @@
   </div>
 </div>
 
-<div class="min-h-screen">
+<!-- ═══════════════════════════════════════════════════════════
+     MAIN APP
+════════════════════════════════════════════════════════════ -->
+<div class="min-h-screen" id="app-shell" style="display:none">
 
   <!-- HEADER -->
   <header class="header-bg glass sticky top-0 z-50">
@@ -157,10 +225,10 @@
           </div>
           <div>
             <h1 class="text-white font-bold text-lg sm:text-xl leading-none tracking-tight">AccessGuard</h1>
-            <p class="text-slate-400 text-[10px] sm:text-xs mt-0.5 font-mono tracking-widest uppercase hidden sm:block">Smart Door IoT Monitoring System — via Backend API</p>
+            <p class="text-slate-400 text-[10px] sm:text-xs mt-0.5 font-mono tracking-widest uppercase hidden sm:block">Smart Door IoT Monitoring System</p>
           </div>
         </div>
-        <!-- Indicators + Clock -->
+        <!-- Indicators + Clock + User -->
         <div class="flex items-center gap-2 sm:gap-3 flex-shrink-0">
           <div class="glass rounded-full px-2.5 sm:px-4 py-1.5 sm:py-2 flex items-center gap-1.5 sm:gap-2">
             <span id="mqtt-dot" class="status-dot offline"></span>
@@ -178,15 +246,23 @@
             <div id="clock-time" class="text-white font-mono font-bold text-sm sm:text-base leading-none"></div>
             <div id="clock-date" class="text-slate-400 text-[10px] sm:text-xs mt-0.5"></div>
           </div>
+          <!-- User + Logout -->
+          <div class="glass rounded-full px-3 py-1.5 flex items-center gap-2 flex-shrink-0">
+            <i data-lucide="user-circle" class="w-4 h-4 text-blue-400"></i>
+            <span id="header-username" class="text-xs font-semibold text-slate-300 hidden sm:inline font-mono"></span>
+            <button onclick="doLogout()" title="Logout" class="text-slate-500 hover:text-rose-400 transition-colors ml-1">
+              <i data-lucide="log-out" class="w-4 h-4"></i>
+            </button>
+          </div>
         </div>
       </div>
     </div>
   </header>
 
-  <!-- MAIN - flex+gap avoids space-y ghost margins (FIX-17) -->
+  <!-- MAIN -->
   <main class="max-w-screen-2xl mx-auto px-4 sm:px-6 lg:px-8 py-8 flex flex-col gap-8">
 
-    <!-- MQTT FORM -->
+    <!-- CONNECTION FORM -->
     <section id="mqtt-form-section" class="collapse-section section-visible" style="max-height:1000px;">
       <div class="glass-card rounded-2xl p-6 lg:p-8">
         <div class="flex items-center gap-3 mb-6">
@@ -195,7 +271,7 @@
           </div>
           <div>
             <h2 class="text-white font-semibold text-base">Koneksi Backend API</h2>
-            <p class="text-slate-400 text-xs mt-0.5">Dashboard mengambil data dari Backend Go (Railway) via REST API — bukan MQTT langsung</p>
+            <p class="text-slate-400 text-xs mt-0.5">Dashboard mengambil data dari Backend Go (Railway) via REST API</p>
           </div>
         </div>
         <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
@@ -208,14 +284,13 @@
             <input id="api-poll-interval" type="number" value="1" min="1" max="60" class="glass-input w-full rounded-xl px-4 py-3 text-sm font-mono" />
           </div>
         </div>
-        <!-- Info -->
         <div class="mt-4 p-3 rounded-xl border border-amber-500/20 bg-amber-500/5 flex items-start gap-2">
           <i data-lucide="info" class="w-4 h-4 text-amber-400 flex-shrink-0 mt-0.5"></i>
           <p class="text-xs text-amber-300/75 leading-relaxed">
-            Dashboard akan polling endpoint <span class="font-mono font-semibold text-amber-300">/api/access</span>,
+            Semua request ke backend menggunakan token yang tersimpan dari login.
+            Polling endpoint <span class="font-mono font-semibold text-amber-300">/api/access</span>,
             <span class="font-mono font-semibold text-amber-300">/api/door/status</span>, dan
-            <span class="font-mono font-semibold text-amber-300">/api/device/status</span> secara berkala.
-            Pastikan Backend Go sudah online dan CORS mengizinkan akses dari domain ini.
+            <span class="font-mono font-semibold text-amber-300">/api/device/status</span>.
           </p>
         </div>
         <div class="flex flex-wrap gap-3 mt-6">
@@ -232,7 +307,7 @@
             <i data-lucide="lock" class="w-4 h-4"></i> Tutup Pintu
           </button>
           <button id="btn-demo" onclick="toggleDemoMode()" class="btn btn-ghost ml-auto"
-            title="Simulasikan data RFID untuk keperluan presentasi tanpa hardware">
+            title="Simulasikan data RFID untuk keperluan presentasi">
             <i data-lucide="test-tube" class="w-4 h-4"></i>
             <span class="hidden sm:inline">Demo Mode</span>
           </button>
@@ -240,13 +315,12 @@
       </div>
     </section>
 
-    <!-- DASHBOARD — FIX-13: section-visible sets overflow:visible so card shadows are not clipped -->
+    <!-- DASHBOARD -->
     <section id="dashboard-section" class="collapse-section section-hidden" style="max-height:0;">
       <div class="flex flex-col gap-6">
 
         <!-- STAT CARDS -->
         <div class="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-6 gap-4">
-          <!-- Card 1: Door -->
           <div id="card-door" class="glass-card rounded-2xl p-5 col-span-2 md:col-span-1 flex flex-col gap-3">
             <div class="flex items-center justify-between">
               <span class="text-xs font-semibold text-slate-400 uppercase tracking-wider">Status Pintu</span>
@@ -259,7 +333,6 @@
               <div id="card-door-time" class="text-xs text-slate-500 mt-1">—</div>
             </div>
           </div>
-          <!-- Card 2: ESP32 -->
           <div class="glass-card rounded-2xl p-5 flex flex-col gap-3">
             <div class="flex items-center justify-between">
               <span class="text-xs font-semibold text-slate-400 uppercase tracking-wider">ESP32</span>
@@ -272,7 +345,6 @@
               <div class="text-xs text-slate-500 mt-1">Mikrokontroler</div>
             </div>
           </div>
-          <!-- Card 3: RFID -->
           <div class="glass-card rounded-2xl p-5 flex flex-col gap-3">
             <div class="flex items-center justify-between">
               <span class="text-xs font-semibold text-slate-400 uppercase tracking-wider">RFID Terakhir</span>
@@ -285,7 +357,6 @@
               <div id="card-rfid-name" class="text-xs text-slate-500 mt-1">Belum ada scan</div>
             </div>
           </div>
-          <!-- Card 4: Total -->
           <div class="glass-card rounded-2xl p-5 flex flex-col gap-3">
             <div class="flex items-center justify-between">
               <span class="text-xs font-semibold text-slate-400 uppercase tracking-wider">Akses Hari Ini</span>
@@ -298,7 +369,6 @@
               <div class="text-xs text-slate-500 mt-1">Total percobaan</div>
             </div>
           </div>
-          <!-- Card 5: Granted -->
           <div class="glass-card rounded-2xl p-5 flex flex-col gap-3">
             <div class="flex items-center justify-between">
               <span class="text-xs font-semibold text-slate-400 uppercase tracking-wider">Berhasil</span>
@@ -311,7 +381,6 @@
               <div class="text-xs text-slate-500 mt-1">GRANTED</div>
             </div>
           </div>
-          <!-- Card 6: Denied -->
           <div class="glass-card rounded-2xl p-5 flex flex-col gap-3">
             <div class="flex items-center justify-between">
               <span class="text-xs font-semibold text-slate-400 uppercase tracking-wider">Ditolak</span>
@@ -326,115 +395,126 @@
           </div>
         </div>
 
-        <!-- DOOR CONTROL PANEL -->
-<div class="glass-card rounded-2xl p-6">
-  <div class="flex items-center gap-3 mb-5">
-    <div class="w-8 h-8 rounded-lg bg-blue-500/20 flex items-center justify-center flex-shrink-0">
-      <i data-lucide="door-open" class="w-4 h-4 text-blue-400"></i>
-    </div>
-    <div>
-      <h3 class="text-white font-semibold text-sm">Kontrol Pintu</h3>
-      <p class="text-slate-400 text-xs mt-0.5">Kirim perintah buka / tutup ke ESP32 via Backend API</p>
-    </div>
-    <!-- Live status badge -->
-    <div class="ml-auto">
-      <span id="ctrl-door-badge" class="badge badge-red">
-        <i data-lucide="lock" class="w-3 h-3"></i> LOCKED
-      </span>
-    </div>
-  </div>
+        <!-- DOOR + BUZZER CONTROL PANEL -->
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
 
-  <div class="flex flex-col sm:flex-row gap-4">
-    <!-- Buka Pintu -->
-    <button id="ctrl-btn-open"
-      onclick="ctrlDoor('open')"
-      class="btn flex-1 justify-center py-4 text-base font-bold
-             bg-emerald-500/15 text-emerald-400 border border-emerald-500/35
-             hover:bg-emerald-500/28 transition-all duration-200
-             disabled:opacity-40 disabled:cursor-not-allowed"
-      disabled>
-      <i data-lucide="lock-open" class="w-5 h-5"></i>
-      Buka Pintu
-    </button>
+          <!-- Kontrol Pintu -->
+          <div class="glass-card rounded-2xl p-6">
+            <div class="flex items-center gap-3 mb-5">
+              <div class="w-8 h-8 rounded-lg bg-blue-500/20 flex items-center justify-center flex-shrink-0">
+                <i data-lucide="door-open" class="w-4 h-4 text-blue-400"></i>
+              </div>
+              <div>
+                <h3 class="text-white font-semibold text-sm">Kontrol Pintu</h3>
+                <p class="text-slate-400 text-xs mt-0.5">Kirim perintah buka / tutup ke ESP32</p>
+              </div>
+              <div class="ml-auto">
+                <span id="ctrl-door-badge" class="badge badge-red">
+                  <i data-lucide="lock" class="w-3 h-3"></i> LOCKED
+                </span>
+              </div>
+            </div>
+            <div class="flex flex-col sm:flex-row gap-3">
+              <button id="ctrl-btn-open" onclick="ctrlDoor('open')"
+                class="btn flex-1 justify-center py-3.5 text-sm font-bold bg-emerald-500/15 text-emerald-400 border border-emerald-500/35 hover:bg-emerald-500/28 transition-all disabled:opacity-40 disabled:cursor-not-allowed"
+                disabled>
+                <i data-lucide="lock-open" class="w-4 h-4"></i> Buka Pintu
+              </button>
+              <button id="ctrl-btn-close" onclick="ctrlDoor('close')"
+                class="btn flex-1 justify-center py-3.5 text-sm font-bold bg-rose-500/15 text-rose-400 border border-rose-500/35 hover:bg-rose-500/28 transition-all disabled:opacity-40 disabled:cursor-not-allowed"
+                disabled>
+                <i data-lucide="lock" class="w-4 h-4"></i> Tutup Pintu
+              </button>
+            </div>
+            <div id="ctrl-feedback" class="mt-3 text-xs text-slate-500 font-mono text-center hidden">Menunggu respons…</div>
+          </div>
 
-    <!-- Tutup Pintu -->
-    <button id="ctrl-btn-close"
-      onclick="ctrlDoor('close')"
-      class="btn flex-1 justify-center py-4 text-base font-bold
-             bg-rose-500/15 text-rose-400 border border-rose-500/35
-             hover:bg-rose-500/28 transition-all duration-200
-             disabled:opacity-40 disabled:cursor-not-allowed"
-      disabled>
-      <i data-lucide="lock" class="w-5 h-5"></i>
-      Tutup Pintu
-    </button>
-  </div>
-
-  <!-- Feedback -->
-  <div id="ctrl-feedback" class="mt-3 text-xs text-slate-500 font-mono text-center hidden">
-    Menunggu respons backend…
-  </div>
-</div>
+          <!-- Kontrol Buzzer -->
+          <div class="glass-card rounded-2xl p-6">
+            <div class="flex items-center gap-3 mb-5">
+              <div class="w-8 h-8 rounded-lg bg-amber-500/20 flex items-center justify-center flex-shrink-0">
+                <i data-lucide="bell" class="w-4 h-4 text-amber-400"></i>
+              </div>
+              <div>
+                <h3 class="text-white font-semibold text-sm">Kontrol Buzzer</h3>
+                <p class="text-slate-400 text-xs mt-0.5">Aktifkan / matikan buzzer pada ESP32</p>
+              </div>
+              <div class="ml-auto">
+                <span id="buzzer-badge" class="badge badge-amber">
+                  <i data-lucide="bell-off" class="w-3 h-3"></i> OFF
+                </span>
+              </div>
+            </div>
+            <div class="flex flex-col sm:flex-row gap-3">
+              <button id="buzzer-btn-on" onclick="ctrlBuzzer('on')"
+                class="btn flex-1 justify-center py-3.5 text-sm font-bold bg-amber-500/15 text-amber-400 border border-amber-500/35 hover:bg-amber-500/28 transition-all disabled:opacity-40 disabled:cursor-not-allowed"
+                disabled>
+                <i data-lucide="bell-ring" class="w-4 h-4"></i> Nyalakan
+              </button>
+              <button id="buzzer-btn-off" onclick="ctrlBuzzer('off')"
+                class="btn flex-1 justify-center py-3.5 text-sm font-bold bg-slate-500/15 text-slate-400 border border-slate-500/35 hover:bg-slate-500/28 transition-all disabled:opacity-40 disabled:cursor-not-allowed"
+                disabled>
+                <i data-lucide="bell-off" class="w-4 h-4"></i> Matikan
+              </button>
+            </div>
+            <div id="buzzer-feedback" class="mt-3 text-xs text-slate-500 font-mono text-center hidden">Menunggu respons…</div>
+          </div>
+        </div>
 
         <!-- INA219 SENSOR CARDS -->
-<div class="grid grid-cols-2 md:grid-cols-4 gap-4">
-  <!-- Voltage -->
-  <div class="glass-card rounded-2xl p-5 flex flex-col gap-3">
-    <div class="flex items-center justify-between">
-      <span class="text-xs font-semibold text-slate-400 uppercase tracking-wider">Tegangan</span>
-      <div class="w-8 h-8 rounded-lg bg-yellow-500/20 flex items-center justify-center">
-        <i data-lucide="zap" class="w-4 h-4 text-yellow-400"></i>
-      </div>
-    </div>
-    <div>
-      <div id="card-voltage" class="text-2xl font-bold font-mono text-yellow-400">—</div>
-      <div class="text-xs text-slate-500 mt-1">Volt (V)</div>
-    </div>
-  </div>
-  <!-- Current -->
-  <div class="glass-card rounded-2xl p-5 flex flex-col gap-3">
-    <div class="flex items-center justify-between">
-      <span class="text-xs font-semibold text-slate-400 uppercase tracking-wider">Arus</span>
-      <div class="w-8 h-8 rounded-lg bg-blue-500/20 flex items-center justify-center">
-        <i data-lucide="gauge" class="w-4 h-4 text-blue-400"></i>
-      </div>
-    </div>
-    <div>
-      <div id="card-current" class="text-2xl font-bold font-mono text-blue-400">—</div>
-      <div class="text-xs text-slate-500 mt-1">Miliampere (mA)</div>
-    </div>
-  </div>
-  <!-- Power -->
-  <div class="glass-card rounded-2xl p-5 flex flex-col gap-3">
-    <div class="flex items-center justify-between">
-      <span class="text-xs font-semibold text-slate-400 uppercase tracking-wider">Daya</span>
-      <div class="w-8 h-8 rounded-lg bg-emerald-500/20 flex items-center justify-center">
-        <i data-lucide="battery-charging" class="w-4 h-4 text-emerald-400"></i>
-      </div>
-    </div>
-    <div>
-      <div id="card-power" class="text-2xl font-bold font-mono text-emerald-400">—</div>
-      <div class="text-xs text-slate-500 mt-1">Miliwatt (mW)</div>
-    </div>
-  </div>
-  <!-- Shunt -->
-  <div class="glass-card rounded-2xl p-5 flex flex-col gap-3">
-    <div class="flex items-center justify-between">
-      <span class="text-xs font-semibold text-slate-400 uppercase tracking-wider">Shunt</span>
-      <div class="w-8 h-8 rounded-lg bg-violet-500/20 flex items-center justify-center">
-        <i data-lucide="activity" class="w-4 h-4 text-violet-400"></i>
-      </div>
-    </div>
-    <div>
-      <div id="card-shunt" class="text-2xl font-bold font-mono text-violet-400">—</div>
-      <div class="text-xs text-slate-500 mt-1">Milivolt (mV)</div>
-    </div>
-  </div>
-</div>
+        <div class="grid grid-cols-2 md:grid-cols-4 gap-4">
+          <div class="glass-card rounded-2xl p-5 flex flex-col gap-3">
+            <div class="flex items-center justify-between">
+              <span class="text-xs font-semibold text-slate-400 uppercase tracking-wider">Tegangan</span>
+              <div class="w-8 h-8 rounded-lg bg-yellow-500/20 flex items-center justify-center">
+                <i data-lucide="zap" class="w-4 h-4 text-yellow-400"></i>
+              </div>
+            </div>
+            <div>
+              <div id="card-voltage" class="text-2xl font-bold font-mono text-yellow-400">—</div>
+              <div class="text-xs text-slate-500 mt-1">Volt (V)</div>
+            </div>
+          </div>
+          <div class="glass-card rounded-2xl p-5 flex flex-col gap-3">
+            <div class="flex items-center justify-between">
+              <span class="text-xs font-semibold text-slate-400 uppercase tracking-wider">Arus</span>
+              <div class="w-8 h-8 rounded-lg bg-blue-500/20 flex items-center justify-center">
+                <i data-lucide="gauge" class="w-4 h-4 text-blue-400"></i>
+              </div>
+            </div>
+            <div>
+              <div id="card-current" class="text-2xl font-bold font-mono text-blue-400">—</div>
+              <div class="text-xs text-slate-500 mt-1">Miliampere (mA)</div>
+            </div>
+          </div>
+          <div class="glass-card rounded-2xl p-5 flex flex-col gap-3">
+            <div class="flex items-center justify-between">
+              <span class="text-xs font-semibold text-slate-400 uppercase tracking-wider">Daya</span>
+              <div class="w-8 h-8 rounded-lg bg-emerald-500/20 flex items-center justify-center">
+                <i data-lucide="battery-charging" class="w-4 h-4 text-emerald-400"></i>
+              </div>
+            </div>
+            <div>
+              <div id="card-power" class="text-2xl font-bold font-mono text-emerald-400">—</div>
+              <div class="text-xs text-slate-500 mt-1">Miliwatt (mW)</div>
+            </div>
+          </div>
+          <div class="glass-card rounded-2xl p-5 flex flex-col gap-3">
+            <div class="flex items-center justify-between">
+              <span class="text-xs font-semibold text-slate-400 uppercase tracking-wider">Shunt</span>
+              <div class="w-8 h-8 rounded-lg bg-violet-500/20 flex items-center justify-center">
+                <i data-lucide="activity" class="w-4 h-4 text-violet-400"></i>
+              </div>
+            </div>
+            <div>
+              <div id="card-shunt" class="text-2xl font-bold font-mono text-violet-400">—</div>
+              <div class="text-xs text-slate-500 mt-1">Milivolt (mV)</div>
+            </div>
+          </div>
+        </div>
 
         <!-- CHARTS -->
         <div class="grid grid-cols-1 lg:grid-cols-3 gap-4">
-          <!-- Activity Line -->
           <div class="glass-card rounded-2xl p-6 lg:col-span-2">
             <div class="flex items-center justify-between mb-5 flex-wrap gap-3">
               <div>
@@ -456,7 +536,6 @@
               <canvas id="chart-activity"></canvas>
             </div>
           </div>
-          <!-- Donut -->
           <div class="glass-card rounded-2xl p-6">
             <div class="mb-4">
               <h3 class="text-white font-semibold text-sm">Distribusi Akses</h3>
@@ -517,7 +596,6 @@
               </tbody>
             </table>
           </div>
-          <!-- Pagination -->
           <div class="flex items-center justify-between mt-4 flex-wrap gap-3">
             <div class="text-xs text-slate-500">
               Menampilkan <span id="page-start">0</span>–<span id="page-end">0</span>
@@ -539,21 +617,23 @@
     </section>
 
     <footer class="text-center pb-4">
-      <p class="text-slate-700 text-xs font-mono">AccessGuard v1.1 &middot; Institut Teknologi PLN &middot; Pemrograman IoT 2026</p>
+      <p class="text-slate-700 text-xs font-mono">AccessGuard v1.2 &middot; Institut Teknologi PLN &middot; Pemrograman IoT 2026</p>
     </footer>
 
   </main>
-</div>
+</div><!-- /app-shell -->
 
 <script>
 'use strict';
 
 /* ── CONSTANTS & STATE ──────────────────────────────────────── */
 const DB_NAME='AccessGuardDB', DB_VERSION=1, STORE_NAME='access_logs', PAGE_SIZE=10;
+const TOKEN_KEY = 'ag_token';
+const USER_KEY  = 'ag_user';
 
 const S = {
-  mqttClient:null, isConnected:false, topic:'smartdoor/access', db:null,
-  doorStatus:'LOCKED', esp32Status:'OFFLINE',
+  isConnected:false, db:null,
+  doorStatus:'LOCKED', esp32Status:'OFFLINE', buzzerStatus:'OFF',
   countTotal:0, countGranted:0, countDenied:0,
   allLogs:[], currentPage:1,
   chartLabels:[], chartGranted:[], chartDenied:[],
@@ -561,14 +641,134 @@ const S = {
   esp32Timer:null,
 };
 
-// FIX-5: intentional disconnect flag
 let _intentional = false;
-// Demo interval
 let _demoInterval = null;
+let _apiPollTimer = null;
+let _lastAccessTimestamp = null;
 
-/* ── TIMESTAMP UTILS (FIX-2, FIX-3) ────────────────────────── */
-// All timestamps stored as "YYYY-MM-DD HH:mm:ss" local time.
-// This ensures recalculateStats() comparison works with todayLocalDate().
+/* ── AUTH ───────────────────────────────────────────────────── */
+function getToken(){ return sessionStorage.getItem(TOKEN_KEY) || ''; }
+function getUser(){  return sessionStorage.getItem(USER_KEY)  || 'admin'; }
+
+function authHeaders(){
+  return { 'Content-Type':'application/json', 'Authorization':'Bearer ' + getToken() };
+}
+
+async function doLogin(){
+  const usernameEl = document.getElementById('login-username');
+  const passwordEl = document.getElementById('login-password');
+  const btn        = document.getElementById('login-btn');
+  const btnText    = document.getElementById('login-btn-text');
+  const errBox     = document.getElementById('login-error');
+  const errText    = document.getElementById('login-error-text');
+  const card       = document.getElementById('login-card');
+
+  const username = usernameEl.value.trim();
+  const password = passwordEl.value;
+
+  // Validation
+  if(!username || !password){
+    showLoginError('Username dan password wajib diisi.');
+    return;
+  }
+
+  // Loading state
+  btn.disabled = true;
+  btnText.textContent = 'Memverifikasi…';
+  errBox.style.display = 'none';
+  usernameEl.classList.remove('error');
+  passwordEl.classList.remove('error');
+
+  try {
+    const base = document.getElementById('api-base-url')?.value?.trim()?.replace(/\/$/,'')
+                 || 'https://smart-door-backend-production.up.railway.app';
+
+    const res = await fetch(base + '/api/login', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ username, password })
+    });
+
+    const data = await res.json();
+
+    if(!res.ok){
+      throw new Error(data.error || 'Login gagal');
+    }
+
+    // Simpan token ke sessionStorage (hilang saat tab ditutup)
+    sessionStorage.setItem(TOKEN_KEY, data.token);
+    sessionStorage.setItem(USER_KEY, username);
+
+    // Tampilkan dashboard
+    showApp(username);
+
+  } catch(e){
+    showLoginError(e.message || 'Tidak dapat terhubung ke backend.');
+    // Shake animation
+    card.classList.remove('shake');
+    void card.offsetWidth;
+    card.classList.add('shake');
+    setTimeout(()=>card.classList.remove('shake'), 400);
+
+    usernameEl.classList.add('error');
+    passwordEl.classList.add('error');
+    btn.disabled = false;
+    btnText.textContent = 'Masuk';
+  }
+}
+
+function showLoginError(msg){
+  const errBox  = document.getElementById('login-error');
+  const errText = document.getElementById('login-error-text');
+  errText.textContent = msg;
+  errBox.style.display = 'flex';
+  errBox.style.alignItems = 'center';
+  errBox.style.gap = '8px';
+}
+
+function showApp(username){
+  document.getElementById('login-screen').classList.add('hidden');
+  document.getElementById('app-shell').style.display = '';
+  const hdr = document.getElementById('header-username');
+  if(hdr) hdr.textContent = username;
+  lucide.createIcons();
+}
+
+function doLogout(){
+  // Stop monitoring jika aktif
+  if(_apiPollTimer){ clearInterval(_apiPollTimer); _apiPollTimer=null; }
+  if(_demoInterval){ clearInterval(_demoInterval); _demoInterval=null; }
+
+  sessionStorage.removeItem(TOKEN_KEY);
+  sessionStorage.removeItem(USER_KEY);
+
+  // Reset UI
+  document.getElementById('app-shell').style.display = 'none';
+  document.getElementById('login-screen').classList.remove('hidden');
+  document.getElementById('login-password').value = '';
+  document.getElementById('login-error').style.display = 'none';
+  document.getElementById('login-btn').disabled = false;
+  document.getElementById('login-btn-text').textContent = 'Masuk';
+  setMqttStatus(false);
+  setEsp32Status('OFFLINE');
+  collapseDashboard();
+  showToast('Berhasil logout','info');
+}
+
+function togglePassword(){
+  const input = document.getElementById('login-password');
+  const icon  = document.getElementById('show-pass-icon');
+  if(input.type === 'password'){
+    input.type = 'text';
+    icon.setAttribute('data-lucide','eye-off');
+  } else {
+    input.type = 'password';
+    icon.setAttribute('data-lucide','eye');
+  }
+  lucide.createIcons();
+}
+
+/* ── TIMESTAMP UTILS ────────────────────────────────────────── */
 function pad(n){return String(n).padStart(2,'0')}
 
 function nowTimestamp(){
@@ -576,40 +776,27 @@ function nowTimestamp(){
   return `${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`;
 }
 
-// FIX-2: LOCAL date string to avoid UTC off-by-one near midnight
 function todayLocal(){
   const d=new Date();
   return `${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}`;
 }
 
-// FIX-3: normalize any incoming timestamp to "YYYY-MM-DD HH:mm:ss"
-// GANTI fungsi normalizeTs() yang lama:
 function normalizeTs(ts){
   if(!ts) return nowTimestamp();
-
-  // Sudah format "YYYY-MM-DD HH:mm:ss" → langsung pakai
   if(/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/.test(ts)) return ts;
-
-  // Unix epoch detik (10 digit)
   if(/^\d{10}$/.test(String(ts))){
     const d = new Date(Number(ts) * 1000);
     if(!isNaN(d.getTime())) return `${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`;
   }
-
-  // Unix epoch milidetik (13 digit)
   if(/^\d{13}$/.test(String(ts))){
     const d = new Date(Number(ts));
     if(!isNaN(d.getTime())) return `${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`;
   }
-
-  // ISO 8601 / format lain
   const d = new Date(ts);
   if(!isNaN(d.getTime())) return `${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`;
-
   return nowTimestamp();
 }
 
-// Format "YYYY-MM-DD HH:mm:ss" → "DD/MM/YYYY HH:mm:ss" for table display
 function fmtTs(ts){
   if(!ts) return '—';
   const m=ts.match(/^(\d{4})-(\d{2})-(\d{2}) (\d{2}:\d{2}:\d{2})$/);
@@ -656,41 +843,31 @@ function loadLogsFromDB(){
     renderTable();
     updateDonut();
   };
-  // BUG-FIX-E: Previously there was no onerror handler — IndexedDB read failures
-  // were silently swallowed with no feedback to the user or developer.
   r.onerror=e=>console.error('[DB] loadLogs error',e.target.error);
 }
 
 async function deleteLog(id, mongoId){
-  // Hapus dari IndexedDB
   if(!S.db) return;
   const tx=S.db.transaction(STORE_NAME,'readwrite');
   tx.objectStore(STORE_NAME).delete(id);
   tx.oncomplete=()=>loadLogsFromDB();
 
-  // Hapus dari MongoDB via backend
   if(mongoId){
     const base = apiBaseUrl();
     try{
-      await fetch(base + '/api/access/' + mongoId, { method:'DELETE' });
-    } catch(e){
-      console.warn('[DB] delete from backend error:', e);
-    }
+      await fetch(base + '/api/access/' + mongoId, { method:'DELETE', headers: authHeaders() });
+    } catch(e){ console.warn('[DB] delete from backend error:', e); }
   }
 }
 
 async function clearAllLogs(){
   if(!S.db) return;
 
-  // Hapus dari MongoDB via backend
   const base = apiBaseUrl();
   try{
-    await fetch(base + '/api/access/all', { method:'DELETE' });
-  } catch(e){
-    console.warn('[DB] clear all from backend error:', e);
-  }
+    await fetch(base + '/api/access/all', { method:'DELETE', headers: authHeaders() });
+  } catch(e){ console.warn('[DB] clear all from backend error:', e); }
 
-  // Hapus dari IndexedDB
   const tx=S.db.transaction(STORE_NAME,'readwrite');
   tx.objectStore(STORE_NAME).clear();
   tx.oncomplete=()=>{
@@ -702,7 +879,6 @@ async function clearAllLogs(){
       S.activityChart.data.datasets[1].data=[];
       S.activityChart.update('active');
     }
-    // Reset stat cards
     document.getElementById('card-total-value').textContent = '0';
     document.getElementById('card-granted-value').textContent = '0';
     document.getElementById('card-denied-value').textContent = '0';
@@ -711,9 +887,9 @@ async function clearAllLogs(){
   };
 }
 
-/* ── STATISTICS (FIX-2) ─────────────────────────────────────── */
+/* ── STATISTICS ─────────────────────────────────────────────── */
 function recalcStats(){
-  const today=todayLocal(); // "YYYY-MM-DD" local — matches stored "YYYY-MM-DD HH:mm:ss".startsWith
+  const today=todayLocal();
   const t=S.allLogs.filter(l=>l.timestamp&&l.timestamp.startsWith(today));
   S.countTotal=t.length;
   S.countGranted=t.filter(l=>l.access==='GRANTED').length;
@@ -721,12 +897,9 @@ function recalcStats(){
   updateStatCards();
 }
 
-/* ── BACKEND API POLLING (pengganti koneksi MQTT langsung) ───── */
-let _apiPollTimer = null;
-let _lastAccessTimestamp = null; // mencegah toast/log duplikat untuk akses yang sama
-
+/* ── BACKEND API ────────────────────────────────────────────── */
 function apiBaseUrl(){
-  return document.getElementById('api-base-url').value.trim().replace(/\/$/,'');
+  return (document.getElementById('api-base-url')?.value||'').trim().replace(/\/$/,'');
 }
 
 async function apiConnect(){
@@ -737,23 +910,26 @@ async function apiConnect(){
   showToast('Menghubungkan ke backend...','info');
 
   try{
-    const res = await fetch(base + '/');
+    const res = await fetch(base + '/', { headers: authHeaders() });
     if(!res.ok) throw new Error('HTTP ' + res.status);
 
-    setMqttStatus(true); // dot indicator "MQTT" dipakai ulang sebagai indikator koneksi backend
+    setMqttStatus(true);
     showToast('Terhubung ke backend: ' + base,'success');
     document.getElementById('btn-disconnect').disabled = false;
     document.getElementById('btn-door-open').disabled = false;
     document.getElementById('btn-door-close').disabled = false;
     expandDashboard();
-    ctrlPanelSetEnabled(true);  // ← TAMBAH INI
+    ctrlPanelSetEnabled(true);
+    buzzerPanelSetEnabled(true);
 
-    const interval = Math.max(1, parseInt(document.getElementById('api-poll-interval').value,10) || 3) * 1000;
-    pollBackend(); // langsung fetch sekali
+    const interval = Math.max(1, parseInt(document.getElementById('api-poll-interval').value,10)||3) * 1000;
+    pollBackend();
     _apiPollTimer = setInterval(pollBackend, interval);
 
   } catch(e){
     setMqttStatus(false);
+    // Jika 401, kemungkinan token expired — logout otomatis
+    if(e.message.includes('401')) { showToast('Sesi habis, silakan login ulang','error'); setTimeout(doLogout,1500); return; }
     showToast('Gagal terhubung ke backend: ' + e.message,'error');
     document.getElementById('btn-connect').disabled = false;
   }
@@ -770,37 +946,37 @@ function apiDisconnect(){
   document.getElementById('btn-door-open').disabled = true;
   document.getElementById('btn-door-close').disabled = true;
   collapseDashboard();
-  ctrlPanelSetEnabled(false);  // ← TAMBAH INI
+  ctrlPanelSetEnabled(false);
+  buzzerPanelSetEnabled(false);
   showToast('Monitoring dihentikan','info');
 }
 
 async function pollBackend(){
   const base = apiBaseUrl();
   try{
-    // Ambil status pintu, status perangkat, log akses, dan statistik secara paralel
     const [doorRes, deviceRes, accessRes, statsRes, sensorRes] = await Promise.allSettled([
-    fetch(base + '/api/door/status'),
-    fetch(base + '/api/device/status'),
-    fetch(base + '/api/access?limit=1'),
-    fetch(base + '/api/access/stats'),
-    fetch(base + '/api/sensor/latest')
+      fetch(base + '/api/door/status',    { headers: authHeaders() }),
+      fetch(base + '/api/device/status',  { headers: authHeaders() }),
+      fetch(base + '/api/access?limit=1', { headers: authHeaders() }),
+      fetch(base + '/api/access/stats',   { headers: authHeaders() }),
+      fetch(base + '/api/sensor/latest',  { headers: authHeaders() }),
     ]);
 
-    // ESP32 dianggap online jika backend bisa dihubungi sama sekali
+    // Cek 401 — token mungkin tidak valid
+    for(const r of [doorRes, deviceRes, accessRes, statsRes, sensorRes]){
+      if(r.status==='fulfilled' && r.value.status===401){
+        showToast('Sesi habis, silakan login ulang','error');
+        setTimeout(doLogout, 1500);
+        return;
+      }
+    }
+
     if(deviceRes.status==='fulfilled' && deviceRes.value.ok){
-    const device = await deviceRes.value.json();
-    const receivedAt = new Date(device.received_at);
-    const ageSeconds = (Date.now() - receivedAt.getTime()) / 1000;
-  
-    if(device.state === 'online' && ageSeconds < 60){
-    setEsp32Status('ONLINE');
-    resetEsp32Timer();
-    } else {
-    setEsp32Status('OFFLINE');
-    }
-    } else {
-    setEsp32Status('OFFLINE');
-    }
+      const device = await deviceRes.value.json();
+      const ageSeconds = (Date.now() - new Date(device.received_at).getTime()) / 1000;
+      if(device.state === 'online' && ageSeconds < 60){ setEsp32Status('ONLINE'); resetEsp32Timer(); }
+      else { setEsp32Status('OFFLINE'); }
+    } else { setEsp32Status('OFFLINE'); }
 
     if(doorRes.status==='fulfilled' && doorRes.value.ok){
       const door = await doorRes.value.json();
@@ -811,9 +987,8 @@ async function pollBackend(){
       const logs = await accessRes.value.json();
       if(Array.isArray(logs) && logs.length>0){
         const latest = logs[0];
-        console.log('[TS DEBUG]', JSON.stringify(latest.timestamp), typeof latest.timestamp);
         if(latest.received_at !== _lastAccessTimestamp){
-  _lastAccessTimestamp = latest.received_at;
+          _lastAccessTimestamp = latest.received_at;
           processPayload({
             device_id: latest.device_id,
             uid: latest.uid,
@@ -821,45 +996,40 @@ async function pollBackend(){
             status: latest.status,
             door_open: latest.door_open,
             timestamp: latest.received_at || null,
-            mongo_id: latest._id    // ← tambah ini
+            mongo_id: latest._id
           });
         }
       }
     }
 
-    // ← TAMBAH INI
     if(statsRes.status==='fulfilled' && statsRes.value.ok){
       const stats = await statsRes.value.json();
       S.countGranted = stats.granted;
       S.countDenied  = stats.denied;
       S.countTotal   = stats.total;
-      // Langsung update DOM tanpa recalcStats()
       document.getElementById('card-total-value').textContent   = stats.total;
       document.getElementById('card-granted-value').textContent = stats.granted;
       document.getElementById('card-denied-value').textContent  = stats.denied;
       updateDonut();
     }
 
-    // GANTI JADI:
-if(sensorRes.status==='fulfilled' && sensorRes.value.ok){
-  const sensor = await sensorRes.value.json();
-  const sensorAge = (Date.now() - new Date(sensor.received_at).getTime()) / 1000;
-  const v = document.getElementById('card-voltage');
-  const c = document.getElementById('card-current');
-  const p = document.getElementById('card-power');
-  const s = document.getElementById('card-shunt');
-  if(sensorAge < 60){
-    if(v) v.textContent = sensor.voltage_V?.toFixed(2) ?? '—';
-    if(c) c.textContent = sensor.current_mA?.toFixed(1) ?? '—';
-    if(p) p.textContent = sensor.power_mW?.toFixed(1) ?? '—';
-    if(s) s.textContent = sensor.shunt_mV?.toFixed(2) ?? '—';
-  } else {
-    if(v) v.textContent='—';
-    if(c) c.textContent='—';
-    if(p) p.textContent='—';
-    if(s) s.textContent='—';
-  }
-}
+    if(sensorRes.status==='fulfilled' && sensorRes.value.ok){
+      const sensor = await sensorRes.value.json();
+      const sensorAge = (Date.now() - new Date(sensor.received_at).getTime()) / 1000;
+      const v=document.getElementById('card-voltage');
+      const c=document.getElementById('card-current');
+      const p=document.getElementById('card-power');
+      const s=document.getElementById('card-shunt');
+      if(sensorAge < 60){
+        if(v) v.textContent = sensor.voltage_V?.toFixed(2) ?? '—';
+        if(c) c.textContent = sensor.current_mA?.toFixed(1) ?? '—';
+        if(p) p.textContent = sensor.power_mW?.toFixed(1) ?? '—';
+        if(s) s.textContent = sensor.shunt_mV?.toFixed(2) ?? '—';
+      } else {
+        if(v) v.textContent='—'; if(c) c.textContent='—';
+        if(p) p.textContent='—'; if(s) s.textContent='—';
+      }
+    }
 
   } catch(e){
     console.warn('[Backend Poll] error:', e);
@@ -867,10 +1037,10 @@ if(sensorRes.status==='fulfilled' && sensorRes.value.ok){
   }
 }
 
-// GANTI fungsi sendDoorCommand yang lama dengan ini:
+/* ── DOOR COMMAND ───────────────────────────────────────────── */
 async function sendDoorCommand(cmd){
   const base = apiBaseUrl();
-  const res = await fetch(base + '/api/door/' + cmd, { method:'POST' });
+  const res = await fetch(base + '/api/door/' + cmd, { method:'POST', headers: authHeaders() });
   if(!res.ok) throw new Error('HTTP ' + res.status);
   const data = await res.json();
   showToast(data.message || ('Perintah ' + cmd + ' terkirim'), 'success');
@@ -882,24 +1052,16 @@ function ctrlDoor(cmd){
   const btnClose = document.getElementById('ctrl-btn-close');
   const fb       = document.getElementById('ctrl-feedback');
 
-  // Disable kedua tombol saat request berjalan
   if(btnOpen)  btnOpen.disabled  = true;
   if(btnClose) btnClose.disabled = true;
   if(fb){ fb.textContent = `Mengirim perintah "${cmd}"…`; fb.classList.remove('hidden'); }
 
   sendDoorCommand(cmd).then(()=>{
-    if(fb){ fb.textContent = `Perintah "${cmd}" berhasil dikirim ✓`; }
-    // Re-enable tombol setelah 1.5 detik
-    setTimeout(()=>{
-      ctrlPanelSetEnabled(true);
-      if(fb) fb.classList.add('hidden');
-    }, 1500);
+    if(fb) fb.textContent = `Perintah "${cmd}" berhasil dikirim ✓`;
+    setTimeout(()=>{ ctrlPanelSetEnabled(true); if(fb) fb.classList.add('hidden'); }, 1500);
   }).catch(()=>{
-    if(fb){ fb.textContent = `Gagal mengirim perintah "${cmd}" ✗`; }
-    setTimeout(()=>{
-      ctrlPanelSetEnabled(true);
-      if(fb) fb.classList.add('hidden');
-    }, 2000);
+    if(fb) fb.textContent = `Gagal mengirim perintah "${cmd}" ✗`;
+    setTimeout(()=>{ ctrlPanelSetEnabled(true); if(fb) fb.classList.add('hidden'); }, 2000);
   });
 }
 
@@ -910,106 +1072,109 @@ function ctrlPanelSetEnabled(enabled){
   if(btnClose) btnClose.disabled = !enabled;
 }
 
-/* ── PAYLOAD PROCESSOR (FIX-7) ──────────────────────────────── */
-function processPayload(payload){
-
-    const {
-        uid,
-        name,
-        status,
-        door_open,
-        timestamp,
-        device_id
-    } = payload;
-
-    // ESP32 dianggap online setiap ada payload
-    setEsp32Status("ONLINE");
-    resetEsp32Timer();
-
-    updateDoorCard(
-        door_open ? "UNLOCKED" : "LOCKED"
-    );
-
-    if(uid){
-
-        setColor(
-            "card-rfid-value",
-            uid,
-            "text-violet-400"
-        );
-
-        const n=document.getElementById("card-rfid-name");
-
-        // BUG-FIX-F: guard against undefined name — textContent = undefined produces
-        // the literal string "undefined" visible in the UI.
-        if(n)
-            n.textContent=name||'—';
-
-    }
-
-    const access =
-        status &&
-        status.toUpperCase()=="GRANTED"
-            ? "GRANTED"
-            : "DENIED";
-
-    const ts=normalizeTs(timestamp);
-
-    saveLog({
-        timestamp:ts,
-        rfid_uid:uid,
-        user:name,
-        access:access,
-        door_status:door_open ? "UNLOCKED":"LOCKED",
-        mongo_id: payload.mongo_id || ''   // ← tambah ini
-    });
-
-    pushChart(ts,access);
-
-    showToast(
-        // BUG-FIX-G: uid can be undefined from a malformed payload; guard it so
-        // the toast never displays the literal string "undefined - DENIED".
-        `${uid||'NO-UID'} — ${access}`,
-        access=="GRANTED"?"success":"error"
-    );
-
+/* ── BUZZER CONTROL ─────────────────────────────────────────── */
+async function sendBuzzerCommand(cmd){
+  const base = apiBaseUrl();
+  const res = await fetch(base + '/api/buzzer/' + cmd, { method:'POST', headers: authHeaders() });
+  if(!res.ok) throw new Error('HTTP ' + res.status);
+  const data = await res.json();
+  showToast(data.message || ('Buzzer ' + cmd), 'success');
 }
 
-/* ── DOOR CARD (FIX-8, FIX-9) ───────────────────────────────── */
+function ctrlBuzzer(cmd){
+  const btnOn  = document.getElementById('buzzer-btn-on');
+  const btnOff = document.getElementById('buzzer-btn-off');
+  const fb     = document.getElementById('buzzer-feedback');
+  const badge  = document.getElementById('buzzer-badge');
+
+  if(btnOn)  btnOn.disabled  = true;
+  if(btnOff) btnOff.disabled = true;
+  if(fb){ fb.textContent = `Mengirim perintah buzzer "${cmd}"…`; fb.classList.remove('hidden'); }
+
+  sendBuzzerCommand(cmd).then(()=>{
+    S.buzzerStatus = cmd === 'on' ? 'ON' : 'OFF';
+    if(badge){
+      const isOn = S.buzzerStatus === 'ON';
+      badge.className = `badge ${isOn ? 'badge-amber' : 'badge-violet'}`;
+      badge.innerHTML = `<i data-lucide="${isOn ? 'bell-ring' : 'bell-off'}" class="w-3 h-3"></i> ${S.buzzerStatus}`;
+      lucide.createIcons();
+    }
+    if(fb) fb.textContent = `Buzzer ${cmd === 'on' ? 'dinyalakan' : 'dimatikan'} ✓`;
+    setTimeout(()=>{ buzzerPanelSetEnabled(true); if(fb) fb.classList.add('hidden'); }, 1500);
+  }).catch(()=>{
+    if(fb) fb.textContent = `Gagal mengirim perintah buzzer ✗`;
+    setTimeout(()=>{ buzzerPanelSetEnabled(true); if(fb) fb.classList.add('hidden'); }, 2000);
+  });
+}
+
+function buzzerPanelSetEnabled(enabled){
+  const btnOn  = document.getElementById('buzzer-btn-on');
+  const btnOff = document.getElementById('buzzer-btn-off');
+  if(btnOn)  btnOn.disabled  = !enabled;
+  if(btnOff) btnOff.disabled = !enabled;
+}
+
+/* ── PAYLOAD PROCESSOR ──────────────────────────────────────── */
+function processPayload(payload){
+  const { uid, name, status, door_open, timestamp } = payload;
+
+  setEsp32Status('ONLINE');
+  resetEsp32Timer();
+  updateDoorCard(door_open ? 'UNLOCKED' : 'LOCKED');
+
+  if(uid){
+    setColor('card-rfid-value', uid, 'text-violet-400');
+    const n=document.getElementById('card-rfid-name');
+    if(n) n.textContent = name || '—';
+  }
+
+  const access = status && status.toUpperCase()==='GRANTED' ? 'GRANTED' : 'DENIED';
+  const ts = normalizeTs(timestamp);
+
+  saveLog({
+    timestamp: ts,
+    rfid_uid: uid,
+    user: name,
+    access: access,
+    door_status: door_open ? 'UNLOCKED' : 'LOCKED',
+    mongo_id: payload.mongo_id || ''
+  });
+
+  pushChart(ts, access);
+  showToast(`${uid||'NO-UID'} — ${access}`, access==='GRANTED'?'success':'error');
+}
+
+/* ── DOOR CARD ───────────────────────────────────────────────── */
 function updateDoorCard(status){
-  S.doorStatus=status;
-  const ok=status==='UNLOCKED';
+  S.doorStatus = status;
+  const ok = status === 'UNLOCKED';
 
-  setColor('card-door-value',status,ok?'text-emerald-400':'text-rose-400');
+  setColor('card-door-value', status, ok?'text-emerald-400':'text-rose-400');
 
-  // FIX-9: use getElementById on the wrapper, not fragile closest('.w-8')
   const wrap=document.getElementById('card-door-icon-wrap');
   if(wrap) wrap.className=`w-8 h-8 rounded-lg flex items-center justify-center ${ok?'bg-emerald-500/20':'bg-rose-500/20'}`;
 
-  // FIX-8: clear old SVG, set new data-lucide, then createIcons() without invalid 'nodes' arg
   const icon=document.getElementById('card-door-icon');
   if(icon){
-  icon.setAttribute('data-lucide',ok?'lock-open':'lock');
-  icon.setAttribute('class',`w-4 h-4 ${ok?'text-emerald-400':'text-rose-400'}`); // ← FIX
-  icon.innerHTML='';
-}
+    icon.setAttribute('data-lucide', ok?'lock-open':'lock');
+    icon.setAttribute('class', `w-4 h-4 ${ok?'text-emerald-400':'text-rose-400'}`);
+    icon.innerHTML='';
+  }
 
   const card=document.getElementById('card-door');
-  if(card){card.classList.remove('door-locked','door-unlocked');card.classList.add(ok?'door-unlocked':'door-locked');}
+  if(card){ card.classList.remove('door-locked','door-unlocked'); card.classList.add(ok?'door-unlocked':'door-locked'); }
 
   const t=document.getElementById('card-door-time');
   if(t) t.textContent=new Date().toLocaleTimeString('id-ID');
 
-// Sinkron badge & tombol panel kontrol
-const badge = document.getElementById('ctrl-door-badge');
-if(badge){
-  badge.className = `badge ${ok ? 'badge-green' : 'badge-red'}`;
-  badge.innerHTML = `<i data-lucide="${ok ? 'lock-open' : 'lock'}" class="w-3 h-3"></i> ${status}`;
-}
-// Aktifkan tombol panel hanya saat backend terkoneksi
-ctrlPanelSetEnabled(S.isConnected);
+  const badge=document.getElementById('ctrl-door-badge');
+  if(badge){
+    badge.className=`badge ${ok?'badge-green':'badge-red'}`;
+    badge.innerHTML=`<i data-lucide="${ok?'lock-open':'lock'}" class="w-3 h-3"></i> ${status}`;
+  }
 
-  lucide.createIcons(); // FIX-8: no invalid options
+  ctrlPanelSetEnabled(S.isConnected);
+  lucide.createIcons();
 }
 
 /* ── STATUS SETTERS ─────────────────────────────────────────── */
@@ -1022,16 +1187,10 @@ function setEsp32Status(status){
   if(txt){txt.textContent=on?'Online':'Offline';txt.style.color=on?'#34d399':'#fb7185';}
   setColor('card-esp-value',status,on?'text-emerald-400':'text-slate-400');
 
-  // ← TAMBAH DI SINI
   if(!on){
-    const v=document.getElementById('card-voltage');
-    const c=document.getElementById('card-current');
-    const p=document.getElementById('card-power');
-    const s=document.getElementById('card-shunt');
-    if(v) v.textContent='—';
-    if(c) c.textContent='—';
-    if(p) p.textContent='—';
-    if(s) s.textContent='—';
+    ['card-voltage','card-current','card-power','card-shunt'].forEach(id=>{
+      const el=document.getElementById(id); if(el) el.textContent='—';
+    });
   }
 }
 
@@ -1051,44 +1210,33 @@ function updateStatCards(){
   if(el) el.textContent=`${S.allLogs.length} record tersimpan`;
 }
 
-/* ── SET COLOR ON ELEMENT (FIX-1) ───────────────────────────── */
-// FIX-1: regex ONLY matches Tailwind color classes (text-{color}-{shade} or text-white/black).
-// Does NOT match size classes like text-xl, text-3xl, text-sm, text-xs, text-base.
-// BUG-FIX-C: Removed the /g flag. With /g, RegExp.test() is stateful — lastIndex
-// advances after each match and is shared across all .filter() iterations, causing
-// some color classes to survive and some non-color classes to be incorrectly stripped.
-// Without /g, .test() always starts from index 0 — deterministic and correct.
+/* ── SET COLOR ───────────────────────────────────────────────── */
 const COLOR_RE=/\btext-(?:white|black|current|transparent|slate|gray|zinc|neutral|stone|red|orange|amber|yellow|lime|green|emerald|teal|cyan|sky|blue|indigo|violet|purple|fuchsia|pink|rose)-\d+\b|\btext-(?:white|black|current|transparent)\b/;
 
 function setColor(id,value,colorClass){
   const el=document.getElementById(id);
   if(!el) return;
-  // Strip ONLY color classes; preserve text-xl, text-3xl, font-bold, font-mono, etc.
   const kept=[...el.classList].filter(c=>!COLOR_RE.test(c));
   el.className=kept.join(' ')+' '+colorClass;
-  // Trigger flip animation
   el.classList.remove('value-update');
   void el.offsetWidth;
   el.textContent=value;
   el.classList.add('value-update');
 }
 
-/* ── EXPAND / COLLAPSE (FIX-4) ──────────────────────────────── */
+/* ── EXPAND / COLLAPSE ───────────────────────────────────────── */
 function expandDashboard(){
   const form=document.getElementById('mqtt-form-section');
   const dash=document.getElementById('dashboard-section');
   form.className='collapse-section section-hidden'; form.style.maxHeight='0';
   dash.className='collapse-section section-visible'; dash.style.maxHeight='12000px';
 
-  // FIX-4: initialize charts only once, now that canvas has real layout dimensions
-  if(!S.chartsReady){initCharts();S.chartsReady=true;}
-
-  // Resize after CSS transition finishes (~550ms) to fill correct container width
+  if(!S.chartsReady){ initCharts(); S.chartsReady=true; }
   setTimeout(()=>{
     if(S.activityChart) S.activityChart.resize();
     if(S.donutChart)    S.donutChart.resize();
     updateDonut();
-  },620);
+  }, 620);
 }
 
 function collapseDashboard(){
@@ -1098,7 +1246,7 @@ function collapseDashboard(){
   form.className='collapse-section section-visible'; form.style.maxHeight='1000px';
 }
 
-/* ── ESP32 WATCHDOG (FIX-10) ────────────────────────────────── */
+/* ── ESP32 WATCHDOG ─────────────────────────────────────────── */
 function resetEsp32Timer(){
   clearEsp32Timer();
   S.esp32Timer=setTimeout(()=>{
@@ -1106,9 +1254,9 @@ function resetEsp32Timer(){
       setEsp32Status('OFFLINE');
       showToast('ESP32 tidak merespons lebih dari 60 detik','error');
     }
-  },60000);
+  }, 60000);
 }
-function clearEsp32Timer(){if(S.esp32Timer){clearTimeout(S.esp32Timer);S.esp32Timer=null;}}
+function clearEsp32Timer(){ if(S.esp32Timer){ clearTimeout(S.esp32Timer); S.esp32Timer=null; } }
 
 /* ── TABLE ──────────────────────────────────────────────────── */
 function renderTable(){
@@ -1153,7 +1301,8 @@ function renderTable(){
       <td><span class="badge ${ok?'badge-green':'badge-red'}">${ok?'✓':'✗'} ${esc(row.access||'—')}</span></td>
       <td><span class="badge ${ul?'badge-green':'badge-amber'}">${esc(row.door_status||'—')}</span></td>
       <td class="text-right pr-4">
-        <button onclick="deleteLog(${row.id}, '${esc(row.mongo_id||'')}')" class="text-slate-600 ...
+        <button onclick="deleteLog(${row.id},'${esc(row.mongo_id||'')}')"
+          class="text-slate-600 hover:text-rose-400 transition-colors p-1 rounded">
           <i data-lucide="trash-2" class="w-3.5 h-3.5"></i>
         </button>
       </td>
@@ -1169,7 +1318,7 @@ function changePage(dir){
 
 /* ── EXPORT CSV ──────────────────────────────────────────────── */
 function exportCSV(){
-  if(!S.allLogs.length){showToast('Tidak ada data untuk diekspor','error');return;}
+  if(!S.allLogs.length){ showToast('Tidak ada data untuk diekspor','error'); return; }
   const hdr=['Waktu','UID RFID','Nama Pengguna','Status Akses','Status Pintu'];
   const rows=S.allLogs.map(r=>[r.timestamp,r.rfid_uid,r.user,r.access,r.door_status]
     .map(v=>`"${(v||'').replace(/"/g,'""')}"`).join(','));
@@ -1181,11 +1330,15 @@ function exportCSV(){
 }
 
 /* ── MODAL ───────────────────────────────────────────────────── */
-function openModal(){document.getElementById('confirm-modal').classList.add('open');}
-function closeModal(){document.getElementById('confirm-modal').classList.remove('open');}
-function confirmDeleteAll(){closeModal();clearAllLogs();}
-document.getElementById('confirm-modal').addEventListener('click',e=>{if(e.target===e.currentTarget)closeModal();});
-document.addEventListener('keydown',e=>{if(e.key==='Escape')closeModal();});
+function openModal(){ document.getElementById('confirm-modal').classList.add('open'); }
+function closeModal(){ document.getElementById('confirm-modal').classList.remove('open'); }
+function confirmDeleteAll(){ closeModal(); clearAllLogs(); }
+document.getElementById('confirm-modal').addEventListener('click',e=>{ if(e.target===e.currentTarget) closeModal(); });
+document.addEventListener('keydown',e=>{
+  if(e.key==='Escape') closeModal();
+  // Enter di login form
+  if(e.key==='Enter' && !document.getElementById('login-screen').classList.contains('hidden')) doLogin();
+});
 
 /* ── TOAST ───────────────────────────────────────────────────── */
 function showToast(msg,type='info'){
@@ -1202,7 +1355,7 @@ function showToast(msg,type='info'){
     div.style.transition='opacity .3s,transform .3s';
     div.style.opacity='0'; div.style.transform='translateX(106%)';
     setTimeout(()=>div.remove(),320);
-  },3800);
+  }, 3800);
 }
 
 /* ── CLOCK ───────────────────────────────────────────────────── */
@@ -1214,8 +1367,7 @@ function updateClock(){
   if(d) d.textContent=now.toLocaleDateString('id-ID',{weekday:'short',day:'numeric',month:'short',year:'numeric'});
 }
 
-/* ── CHARTS (FIX-4, FIX-12) ─────────────────────────────────── */
-// FIX-4: called from expandDashboard() on first open — canvas has real dimensions
+/* ── CHARTS ──────────────────────────────────────────────────── */
 function initCharts(){
   Chart.defaults.color='rgba(148,163,184,.75)';
   Chart.defaults.borderColor='rgba(59,130,246,.07)';
@@ -1260,30 +1412,27 @@ function initCharts(){
 
   const dc=document.getElementById('chart-donut');
   if(!dc) return;
-  // FIX-12: proper empty state — muted equal slices, tooltip filtered when empty
   S.donutChart=new Chart(dc,{
     type:'doughnut',
     data:{
       labels:['Granted','Denied'],
-      datasets:[{data:[1,1],backgroundColor:['rgba(30,40,60,.5)','rgba(30,40,60,.5)'],borderColor:['rgba(59,130,246,.08)','rgba(59,130,246,.08)'],borderWidth:1,hoverOffset:6}]
+      datasets:[{data:[1,1],backgroundColor:['rgba(30,40,60,.5)','rgba(30,40,60,.5)'],
+        borderColor:['rgba(59,130,246,.08)','rgba(59,130,246,.08)'],borderWidth:1,hoverOffset:6}]
     },
     options:{
       responsive:true,maintainAspectRatio:false,cutout:'68%',
       plugins:{
         legend:{display:false},
-        tooltip:{
-          backgroundColor:'rgba(9,14,28,.97)',borderColor:'rgba(59,130,246,.3)',
+        tooltip:{backgroundColor:'rgba(9,14,28,.97)',borderColor:'rgba(59,130,246,.3)',
           borderWidth:1,padding:12,cornerRadius:10,
-          filter:()=>(S.countGranted+S.countDenied)>0 // FIX-12: hide tooltip on empty
-        }
+          filter:()=>(S.countGranted+S.countDenied)>0}
       }
     }
   });
 }
 
-// FIX-3: timestamp is now always "YYYY-MM-DD HH:mm:ss" so slice(11,16) = "HH:mm" reliably
 function pushChart(ts,access){
-  if(!S.activityChart) return; // FIX-4: guard
+  if(!S.activityChart) return;
   const label=ts&&ts.length>=16?ts.slice(11,16):new Date().toLocaleTimeString('id-ID',{hour:'2-digit',minute:'2-digit'});
   const ok=access==='GRANTED';
   const last=S.chartLabels[S.chartLabels.length-1];
@@ -1294,7 +1443,7 @@ function pushChart(ts,access){
     else   S.chartDenied[i]=(S.chartDenied[i]||0)+1;
   } else {
     S.chartLabels.push(label); S.chartGranted.push(ok?1:0); S.chartDenied.push(ok?0:1);
-    if(S.chartLabels.length>10){S.chartLabels.shift();S.chartGranted.shift();S.chartDenied.shift();}
+    if(S.chartLabels.length>10){ S.chartLabels.shift(); S.chartGranted.shift(); S.chartDenied.shift(); }
   }
 
   S.activityChart.data.labels=[...S.chartLabels];
@@ -1304,11 +1453,10 @@ function pushChart(ts,access){
 }
 
 function updateDonut(){
-  if(!S.donutChart) return; // FIX-4: guard
+  if(!S.donutChart) return;
   const g=S.countGranted,d=S.countDenied,t=g+d;
   const ds=S.donutChart.data.datasets[0];
   if(t===0){
-    // FIX-12: empty state — muted gray
     ds.data=[1,1];
     ds.backgroundColor=['rgba(30,40,60,.5)','rgba(30,40,60,.5)'];
     ds.borderColor=['rgba(59,130,246,.08)','rgba(59,130,246,.08)'];
@@ -1324,7 +1472,7 @@ function updateDonut(){
   if(dEl) dEl.textContent=t?`${Math.round(d/t*100)}%`:'—';
 }
 
-/* ── DEMO MODE (FIX-3, FIX-6) ───────────────────────────────── */
+/* ── DEMO MODE ───────────────────────────────────────────────── */
 const DEMO_USERS=[
   {uid:'A1B2C3D4',name:'Arif Prima Rahadian'},
   {uid:'B5C6D7E8',name:'Budi Santoso'},
@@ -1335,28 +1483,27 @@ const DEMO_USERS=[
 
 function toggleDemoMode(){
   if(_demoInterval){
-    clearInterval(_demoInterval);_demoInterval=null;resetDemoBtn();
+    clearInterval(_demoInterval); _demoInterval=null; resetDemoBtn();
     showToast('Demo Mode dimatikan','info'); return;
   }
 
   setMqttStatus(true); setEsp32Status('ONLINE');
   expandDashboard();
-  ctrlPanelSetEnabled(true);  // ← tambah ini agar tombol aktif di Demo Mode
+  ctrlPanelSetEnabled(true);
+  buzzerPanelSetEnabled(true);
   document.getElementById('btn-connect').disabled=true;
   document.getElementById('btn-disconnect').disabled=false;
 
   const btn=document.getElementById('btn-demo');
-  if(btn){btn.className='btn btn-amber demo-active ml-auto';
-    btn.innerHTML='<i data-lucide="square" class="w-4 h-4"></i><span class="hidden sm:inline">Stop Demo</span>';}
+  if(btn){
+    btn.className='btn btn-amber demo-active ml-auto';
+    btn.innerHTML='<i data-lucide="square" class="w-4 h-4"></i><span class="hidden sm:inline">Stop Demo</span>';
+  }
   lucide.createIcons();
 
   const fire=()=>{
     const u=DEMO_USERS[Math.floor(Math.random()*DEMO_USERS.length)];
     const status=u.name==='Unknown'?'DENIED':(Math.random()>.28?'GRANTED':'DENIED');
-    // BUG-FIX-H: Demo payload was using obsolete field names (rfid_uid, user,
-    // access, door_status, esp32_status) that processPayload() no longer reads.
-    // This caused ALL demo events to be undefined → always DENIED, no UID, no name,
-    // door always LOCKED. Now matches the actual ESP32 JSON schema exactly.
     processPayload({
       device_id:'demo-esp32',
       uid:u.uid,
@@ -1374,30 +1521,36 @@ function toggleDemoMode(){
 
 function resetDemoBtn(){
   const btn=document.getElementById('btn-demo');
-  if(btn){btn.className='btn btn-ghost ml-auto';
-    btn.innerHTML='<i data-lucide="test-tube" class="w-4 h-4"></i><span class="hidden sm:inline">Demo Mode</span>';}
+  if(btn){
+    btn.className='btn btn-ghost ml-auto';
+    btn.innerHTML='<i data-lucide="test-tube" class="w-4 h-4"></i><span class="hidden sm:inline">Demo Mode</span>';
+  }
   lucide.createIcons();
 }
 
 /* ── INIT ────────────────────────────────────────────────────── */
 async function init(){
   lucide.createIcons();
-  updateClock(); setInterval(updateClock,1000);
+  updateClock(); setInterval(updateClock, 1000);
 
-  const cid=document.getElementById('mqtt-clientid');
-  if(cid&&!cid.value) cid.value='accessguard-'+Math.random().toString(36).slice(2,8);
+  // Cek apakah sudah ada token di sessionStorage
+  const token = getToken();
+  if(token){
+    const user = getUser();
+    showApp(user);
+  }
+  // Jika tidak ada token, login screen tetap tampil (default)
 
   try{
     await initDB();
-    loadLogsFromDB(); // charts not yet ready — guarded by null checks inside
+    loadLogsFromDB();
   } catch(e){
     console.error('[DB]',e);
     showToast('IndexedDB tidak tersedia — histori tidak disimpan','error');
   }
-  // NOTE: initCharts() is called on first expandDashboard() — NOT here (FIX-4)
 }
 
-document.addEventListener('DOMContentLoaded',init);
+document.addEventListener('DOMContentLoaded', init);
 </script>
 </body>
 </html>
