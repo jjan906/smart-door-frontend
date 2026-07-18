@@ -246,6 +246,10 @@
             <i data-lucide="layout-dashboard" class="w-3.5 h-3.5"></i>
             <span>Dashboard</span>
           </button>
+          <button onclick="switchTab('devices')" id="tab-devices" class="nav-tab">
+            <i data-lucide="cpu" class="w-3.5 h-3.5"></i>
+            <span>Devices</span>
+          </button>
           <button onclick="switchTab('settings')" id="tab-settings" class="nav-tab">
             <i data-lucide="settings" class="w-3.5 h-3.5"></i>
             <span>Konfigurasi</span>
@@ -641,6 +645,74 @@
     </section>
 
     <!-- ═══════════════════════════════════════════════════
+         HALAMAN DEVICE MANAGEMENT
+    ════════════════════════════════════════════════════ -->
+    <section id="devices-page" style="display:none" class="flex flex-col gap-6">
+
+      <div class="flex items-center justify-between flex-wrap gap-3">
+        <div class="flex items-center gap-3">
+          <div class="w-8 h-8 rounded-lg bg-blue-500/20 flex items-center justify-center flex-shrink-0">
+            <i data-lucide="cpu" class="w-4 h-4 text-blue-400"></i>
+          </div>
+          <div>
+            <h2 class="text-white font-semibold text-base">Device Management</h2>
+            <p class="text-slate-400 text-xs mt-0.5">Daftar perangkat ESP32 yang terhubung ke sistem</p>
+          </div>
+        </div>
+        <button onclick="loadDevicesPage()" class="btn btn-ghost" style="font-size:12px;padding:7px 12px">
+          <i data-lucide="refresh-cw" class="w-3.5 h-3.5"></i> Refresh
+        </button>
+      </div>
+
+      <!-- Stat mini -->
+      <div class="grid grid-cols-2 sm:grid-cols-3 gap-4">
+        <div class="glass-card rounded-2xl p-4 flex flex-col gap-1">
+          <span class="text-xs font-semibold text-slate-400 uppercase tracking-wider">Total Device</span>
+          <div id="dev-total" class="text-3xl font-bold text-white font-mono">—</div>
+        </div>
+        <div class="glass-card rounded-2xl p-4 flex flex-col gap-1">
+          <span class="text-xs font-semibold text-slate-400 uppercase tracking-wider">Online</span>
+          <div id="dev-online" class="text-3xl font-bold text-emerald-400 font-mono">—</div>
+        </div>
+        <div class="glass-card rounded-2xl p-4 flex flex-col gap-1 col-span-2 sm:col-span-1">
+          <span class="text-xs font-semibold text-slate-400 uppercase tracking-wider">Offline</span>
+          <div id="dev-offline" class="text-3xl font-bold text-rose-400 font-mono">—</div>
+        </div>
+      </div>
+
+      <!-- Tabel device -->
+      <div class="glass-card rounded-2xl p-6">
+        <div id="dev-loading" class="flex items-center justify-center py-10 gap-3 text-slate-500">
+          <i data-lucide="loader" class="w-5 h-5 animate-spin"></i>
+          <span class="text-sm">Memuat data device…</span>
+        </div>
+        <div id="dev-table-wrap" class="hidden overflow-x-auto rounded-xl border border-blue-500/10">
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th>Device ID</th>
+                <th>IP Address</th>
+                <th>Status</th>
+                <th>Door</th>
+                <th>WiFi RSSI</th>
+                <th>First Seen</th>
+                <th>Last Seen</th>
+                <th class="text-right pr-4">Aksi</th>
+              </tr>
+            </thead>
+            <tbody id="dev-tbody"></tbody>
+          </table>
+        </div>
+        <div id="dev-empty" class="hidden flex-col items-center gap-2 py-12 text-slate-600">
+          <i data-lucide="inbox" class="w-9 h-9"></i>
+          <span class="text-sm">Belum ada device terdaftar</span>
+          <span class="text-xs text-slate-700">Device akan otomatis muncul saat ESP32 mengirim status</span>
+        </div>
+      </div>
+
+    </section>
+
+    <!-- ═══════════════════════════════════════════════════
          HALAMAN KONFIGURASI SISTEM
     ════════════════════════════════════════════════════ -->
     <section id="settings-page" style="display:none" class="flex flex-col gap-6">
@@ -967,6 +1039,7 @@ function doLogout(){
   const navTabs = document.getElementById('nav-tabs');
   if(navTabs) navTabs.classList.replace('flex','hidden');
   document.getElementById('settings-page').style.display = 'none';
+  document.getElementById('devices-page').style.display  = 'none';
   document.querySelectorAll('.nav-tab').forEach(t=>t.classList.remove('active'));
   const dt = document.getElementById('tab-dashboard');
   if(dt) dt.classList.add('active');
@@ -1753,34 +1826,159 @@ function resetDemoBtn(){
   lucide.createIcons();
 }
 
+/* ── DEVICE MANAGEMENT ───────────────────────────────────────── */
+async function loadDevicesPage(){
+  const loading  = document.getElementById('dev-loading');
+  const tableWrap= document.getElementById('dev-table-wrap');
+  const empty    = document.getElementById('dev-empty');
+  const tbody    = document.getElementById('dev-tbody');
+
+  // Reset state
+  if(loading)   { loading.classList.remove('hidden');  }
+  if(tableWrap) { tableWrap.classList.add('hidden');   }
+  if(empty)     { empty.classList.add('hidden');       }
+
+  try{
+    const base = apiBaseUrl();
+    if(!base) throw new Error('Backend URL belum diisi');
+
+    const res = await fetch(base + '/api/devices', { headers: authHeaders() });
+    if(res.status === 401){ showToast('Sesi habis, silakan login ulang','error'); setTimeout(doLogout,1500); return; }
+    if(!res.ok) throw new Error('HTTP ' + res.status);
+
+    const devices = await res.json();
+
+    // Update stat cards
+    const online  = devices.filter(d => isDeviceOnline(d)).length;
+    const offline = devices.length - online;
+    const devTotal   = document.getElementById('dev-total');
+    const devOnline  = document.getElementById('dev-online');
+    const devOffline = document.getElementById('dev-offline');
+    if(devTotal)   devTotal.textContent   = devices.length;
+    if(devOnline)  devOnline.textContent  = online;
+    if(devOffline) devOffline.textContent = offline;
+
+    if(loading) loading.classList.add('hidden');
+
+    if(!devices.length){
+      if(empty){ empty.classList.remove('hidden'); empty.style.display='flex'; }
+      return;
+    }
+
+    // Render tabel
+    if(tbody){
+      tbody.innerHTML = devices.map(d => {
+        const online = isDeviceOnline(d);
+        const rssiColor = d.wifi_rssi >= -60 ? 'text-emerald-400'
+                        : d.wifi_rssi >= -75 ? 'text-amber-400' : 'text-rose-400';
+        return `<tr>
+          <td class="font-mono text-xs text-blue-300 whitespace-nowrap">${esc(d.device_id||'—')}</td>
+          <td class="font-mono text-xs text-slate-300">${esc(d.ip||'—')}</td>
+          <td>
+            <span class="badge ${online?'badge-green':'badge-red'}">
+              <span class="status-dot ${online?'online':'offline'}" style="width:6px;height:6px"></span>
+              ${online?'ONLINE':'OFFLINE'}
+            </span>
+          </td>
+          <td>
+            <span class="badge ${d.door_status==='unlocked'?'badge-green':'badge-amber'}">
+              ${esc((d.door_status||'—').toUpperCase())}
+            </span>
+          </td>
+          <td class="font-mono text-xs ${rssiColor}">${d.wifi_rssi ? d.wifi_rssi + ' dBm' : '—'}</td>
+          <td class="text-xs text-slate-400 whitespace-nowrap font-mono">${fmtDevTime(d.first_seen)}</td>
+          <td class="text-xs text-slate-300 whitespace-nowrap font-mono">${fmtDevTime(d.last_seen)}</td>
+          <td class="text-right pr-4">
+            <button onclick="deleteDevice('${esc(d.device_id||'')}')"
+              class="text-slate-600 hover:text-rose-400 transition-colors p-1 rounded"
+              title="Hapus device">
+              <i data-lucide="trash-2" class="w-3.5 h-3.5"></i>
+            </button>
+          </td>
+        </tr>`;
+      }).join('');
+      lucide.createIcons();
+    }
+
+    if(tableWrap) tableWrap.classList.remove('hidden');
+
+  } catch(e){
+    if(loading) loading.classList.add('hidden');
+    showToast('Gagal memuat data device: ' + e.message, 'error');
+    console.error('[Devices]', e);
+  }
+}
+
+// Device dianggap online kalau last_seen < 60 detik yang lalu
+function isDeviceOnline(d){
+  if(!d.last_seen) return false;
+  const age = (Date.now() - new Date(d.last_seen).getTime()) / 1000;
+  return age < 60;
+}
+
+function fmtDevTime(ts){
+  if(!ts) return '—';
+  const d = new Date(ts);
+  if(isNaN(d.getTime())) return ts;
+  return `${pad(d.getDate())}/${pad(d.getMonth()+1)}/${d.getFullYear()} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
+}
+
+async function deleteDevice(deviceId){
+  if(!deviceId) return;
+  if(!confirm(`Hapus device "${deviceId}" dari daftar?`)) return;
+
+  try{
+    const base = apiBaseUrl();
+    const res = await fetch(`${base}/api/devices/${encodeURIComponent(deviceId)}`, {
+      method: 'DELETE',
+      headers: authHeaders()
+    });
+    if(!res.ok) throw new Error('HTTP ' + res.status);
+    showToast(`Device ${deviceId} berhasil dihapus`, 'success');
+    loadDevicesPage(); // refresh tabel
+  } catch(e){
+    showToast('Gagal hapus device: ' + e.message, 'error');
+  }
+}
+
 /* ── TAB SWITCHING ───────────────────────────────────────────── */
 function switchTab(tab){
-  const isDash = tab === 'dashboard';
+  const isDash    = tab === 'dashboard';
+  const isDevices = tab === 'devices';
+  const isSettings= tab === 'settings';
 
-  // Toggle main sections
-  const mqttForm = document.getElementById('mqtt-form-section');
-  const dashSec  = document.getElementById('dashboard-section');
-  const settSec  = document.getElementById('settings-page');
+  const mqttForm  = document.getElementById('mqtt-form-section');
+  const dashSec   = document.getElementById('dashboard-section');
+  const devSec    = document.getElementById('devices-page');
+  const settSec   = document.getElementById('settings-page');
+
+  // Sembunyikan semua dulu
+  if(devSec)  devSec.style.display  = 'none';
+  if(settSec) settSec.style.display = 'none';
 
   if(isDash){
-    // Tampilkan dashboard (form atau dashboard tergantung state koneksi)
-    settSec.style.display = 'none';
     if(S.isConnected){
-      if(mqttForm) mqttForm.className='collapse-section section-hidden', mqttForm.style.maxHeight='0';
-      if(dashSec)  dashSec.className='collapse-section section-visible', dashSec.style.maxHeight='12000px';
+      if(mqttForm) { mqttForm.className='collapse-section section-hidden'; mqttForm.style.maxHeight='0'; }
+      if(dashSec)  { dashSec.className='collapse-section section-visible'; dashSec.style.maxHeight='12000px'; }
     } else {
-      if(mqttForm) mqttForm.className='collapse-section section-visible', mqttForm.style.maxHeight='1000px';
-      if(dashSec)  dashSec.className='collapse-section section-hidden', dashSec.style.maxHeight='0';
+      if(mqttForm) { mqttForm.className='collapse-section section-visible'; mqttForm.style.maxHeight='1000px'; }
+      if(dashSec)  { dashSec.className='collapse-section section-hidden'; dashSec.style.maxHeight='0'; }
     }
   } else {
-    // Tampilkan settings, sembunyikan dashboard sections
-    if(mqttForm) mqttForm.className='collapse-section section-hidden', mqttForm.style.maxHeight='0';
-    if(dashSec)  dashSec.className='collapse-section section-hidden', dashSec.style.maxHeight='0';
-    settSec.style.display = 'flex';
-    loadSettingsPage();
+    // Sembunyikan dashboard sections
+    if(mqttForm) { mqttForm.className='collapse-section section-hidden'; mqttForm.style.maxHeight='0'; }
+    if(dashSec)  { dashSec.className='collapse-section section-hidden'; dashSec.style.maxHeight='0'; }
+
+    if(isDevices){
+      if(devSec){ devSec.style.display='flex'; }
+      loadDevicesPage();
+    } else if(isSettings){
+      if(settSec){ settSec.style.display='flex'; }
+      loadSettingsPage();
+    }
   }
 
-  // Update tab active state
+  // Update active tab
   document.querySelectorAll('.nav-tab').forEach(t => t.classList.remove('active'));
   const activeTab = document.getElementById('tab-' + tab);
   if(activeTab) activeTab.classList.add('active');
